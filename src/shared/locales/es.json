@@ -25,11 +25,11 @@
   "checking": "Comprobando la conexión…",
   "retry": "Reintentar",
   "connect": "Abrir espacio",
-  "welcome": "Configura tu espacio",
-  "hint": "Usa una dirección HTTPS de confianza. Pulse comprobará el servidor antes de conectarse.",
-  "invalid": "Introduce una dirección HTTPS sin ruta ni credenciales.",
+  "welcome": "Configure su espacio",
+  "hint": "Use una dirección HTTPS de confianza. Pulse comprobará el servidor antes de conectarse.",
+  "invalid": "Ingrese una dirección HTTPS sin ruta ni credenciales.",
   "safe": "Modo de recuperación",
-  "warning": "Pulse se cerró varias veces al iniciar. Restablece las preferencias o intenta conectarte de nuevo.",
+  "warning": "Pulse se cerró varias veces al iniciar. Restablezca las preferencias o intente conectarse de nuevo.",
   "reset": "Restablecer preferencias",
   "checked": "Última comprobación a las {{time}}",
   "high": "Alto potencial",
@@ -78,8 +78,8 @@
   "downloading": "Descargando {{file}}",
   "downloaded": "Se descargó {{file}}",
   "interrupted": "Descarga interrumpida · {{file}}",
-  "complete": "Respuesta de inicio de sesión recibida. Puedes volver a Pulse.",
+  "complete": "Respuesta de inicio de sesión recibida. Puede volver a Pulse.",
   "authError": "Respuesta de inicio de sesión no válida.",
   "ok": "Aceptar",
-  "signIn": "Inicia sesión en el espacio de trabajo para acceder a tus proyectos."
+  "signIn": "Inicie sesión en el espacio de trabajo para acceder a sus proyectos."
 }

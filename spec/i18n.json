@@ -20,6 +20,7 @@
   "placeholders": "{{name}}",
   "keyParity": true,
   "placeholderParity": true,
+  "spanishStyle": "Use formal usted in neutral Latin American Spanish. Reserve em dashes for empty-value symbols.",
   "allowEmpty": false,
   "dateTime": "Intl.DateTimeFormat"
 }
