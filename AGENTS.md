@@ -6,4 +6,6 @@ Keep CommonJS and Node 22 compatibility. Retain sandboxing, context isolation, w
 
 Maintain nonempty English and Spanish strings with matching keys and placeholders. Use Intl for localized dates and times.
 
+Keep Help menu actions and deep links inside the active Blasto Pulse workspace. Limit `pulse:help` to `#help/docs` and `#help/assistant`. The web app supplies the frozen documentation and the Help Assistant powered by Blasto Core.
+
 Leave installs, tests, builds and Electron smoke tests to GitHub Actions. Local execution is limited to node --check on JavaScript files and node scripts/generate-icons.js. Keep release credentials out of source control.

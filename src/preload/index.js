@@ -19,6 +19,11 @@ if (process.isMainFrame) {
   subscribe('pulse:theme', theme => {
     window.dispatchEvent(new CustomEvent('blasto:theme-change', { detail: theme }))
   })
+  subscribe('pulse:help', hash => {
+    if (location.protocol === 'https:' && (hash === '#help/docs' || hash === '#help/assistant')) {
+      location.hash = hash
+    }
+  })
 
   let findBar
   function localizeFind(labels) {
@@ -59,6 +64,7 @@ if (process.isMainFrame) {
   })
 
   contextBridge.exposeInMainWorld('blastoDesktop', {
+    platform: 'desktop',
     onLocaleChanged: listener => subscribe('pulse:locale', listener),
     onThemeChanged: listener => subscribe('pulse:theme', listener),
     startOAuthFlow: mode => ipcRenderer.invoke('pulse:oauth', mode),

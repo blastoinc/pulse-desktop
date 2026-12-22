@@ -1,4 +1,5 @@
 const { languages } = require('./store')
+const { helpRoutes } = require('./deep-links')
 function shortcuts({ t, visit, settings }) {
   return [
     { label: t('show'), click: () => visit() },
@@ -33,7 +34,11 @@ function menu(Menu, actions) {
       { label: t('find'), accelerator: 'CmdOrCtrl+F', click: actions.find },
       ...roles('zoomIn','zoomOut','resetZoom','togglefullscreen')
     ] },
-    { label: t('window'), submenu: roles('minimize','close') }
+    { label: t('window'), submenu: roles('minimize','close') },
+    { role: 'help', label: t('help'), submenu: [
+      { label: t('documentation'), accelerator: 'F1', click: () => actions.visit(helpRoutes.docs) },
+      { label: t('helpAssistant'), accelerator: 'CmdOrCtrl+Shift+H', click: () => actions.visit(helpRoutes.assistant) }
+    ] }
   ]))
 }
 function contextMenu(t, params, contents, clipboard) {

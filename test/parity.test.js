@@ -87,9 +87,10 @@ for (const language of ['en','es']) {
   test(language + ' native menu, tray routes and spelling actions', () => {
     let word, copied, template
     const actions = { t, visit: path => path, settings() {}, find() {} }
-    const targets = shortcuts(actions).filter(i => i.accelerator).map(i => i.click()).filter(Boolean)
-    for (const path of Object.values(service.routes)) if (!path.includes('<')) assert.ok(targets.includes(path))
     menu({ buildFromTemplate: items => items, setApplicationMenu: items => { template = items } }, actions)
+    const help = template.find(item => item.label === t('help')).submenu
+    const targets = [...shortcuts(actions), ...help].filter(i => i.accelerator).map(i => i.click()).filter(Boolean)
+    for (const path of Object.values(service.routes)) if (!path.includes('<')) assert.ok(targets.includes(path))
     const view = template.find(item => item.label === t('view')).submenu
     for (const key of ['back','forward','find','reload','forceReload','zoomIn','zoomOut','resetZoom','togglefullscreen']) {
       assert.ok(view.some(item => item.label === t(key)))

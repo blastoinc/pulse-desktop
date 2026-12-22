@@ -18,6 +18,8 @@
   "capabilities": ["native_menu", "tray", "research_launcher", "score_notifications", "vibe_handoff", "workspace_switching", "auto_update", "safe_mode", "native_downloads", "file_uploads", "spellcheck_context_menu", "locale_sync", "theme_sync", "oauth_callbacks", "find_in_page"],
   "protocol": "blasto-pulse://",
   "webParity": {
+    "platform": "desktop",
+    "help": {"channel":"pulse:help","documentation":"F1","helpAssistant":"CmdOrCtrl+Shift+H"},
     "mapping": "docs/WEB_PARITY.md",
     "partition": "persist:blasto-pulse",
     "session": ["cookies", "bearer"],
@@ -29,6 +31,8 @@
     "localeHeader": "Accept-Language"
   },
   "routes": {
+    "help/docs": "/#help/docs",
+    "help/assistant": "/#help/assistant",
     "dashboard": "/",
     "opportunities": "/opportunities",
     "stress-test": "/stress-test",
