@@ -6,6 +6,7 @@ Install the appropriate package from [GitHub Releases](https://github.com/blasto
 
 ## Desktop controls
 
+- Open **Help → Documentation** with **F1** or **Help → Help Assistant** with **Cmd/Ctrl+Shift+H**. Both open inside the current Blasto Pulse workspace. The corresponding links are `blasto-pulse://help/docs` and `blasto-pulse://help/assistant`.
 - Press **Cmd/Ctrl+Shift+R** for new market research or **Cmd/Ctrl+,** for desktop settings. The tray also opens research, restores the window, changes language, and quits.
 - Closing hides the window. Use Quit to exit. Workspaces share the persistent `persist:blasto-pulse` Chromium profile. After upgrading from separate profiles you may need to sign in again. See [web capabilities and integration](docs/WEB_PARITY.md).
 - Choose system, light, or dark appearance for desktop UI. Automatic language follows system preferences with English fallback.

@@ -7,7 +7,7 @@ const { authFlows } = require('./auth')
 const { downloads } = require('./downloads')
 const { preferences, origin, external, guard } = require('./security')
 const { createStore, languages, themes } = require('./store')
-const { register } = require('./deep-links')
+const { register, helpRoutes } = require('./deep-links')
 const { discover } = require('./api')
 const { notify, handoff } = require('./notifications')
 const { i18n, systemLanguages } = require('../shared/i18n')
@@ -93,6 +93,10 @@ function visit(route) {
   if (!route || safe || !config().configured || status === 'checking') return
   if (status !== 'online') return void connect(config().workspace, true)
   pending = undefined
+  const contents = win.webContents
+  if (Object.values(helpRoutes).includes(route) && isWorkspace(contents) && !contents.isLoadingMainFrame()) {
+    return send('pulse:help', route.slice(1))
+  }
   load(config().workspace + route)
 }
 

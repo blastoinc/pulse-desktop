@@ -16,6 +16,7 @@
   },
   "surfaces": ["shell", "title", "menu", "tray", "updates", "notifications", "downloads", "contextMenu", "loopbackAuth", "find"],
   "resources": "src/shared/locales/{language}.json",
+  "helpMenu": ["help", "documentation", "helpAssistant"],
   "placeholders": "{{name}}",
   "keyParity": true,
   "placeholderParity": true,

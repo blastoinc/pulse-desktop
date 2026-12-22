@@ -18,6 +18,17 @@ Use Cmd on macOS or Ctrl on Linux and Windows with the keys below. All seven ent
 
 Use `opportunity/<id>` and `stress-test/<id>` for individual records. Cmd/Ctrl+, opens desktop preferences. Cmd/Ctrl+[ and ] move through history. Cmd/Ctrl+F searches the current page. Use Cmd/Ctrl+Alt+R for a fresh reload.
 
+## In-app help
+
+Blasto Pulse supplies the documentation frozen for its release and the Help Assistant powered by Blasto Core. The workspace can identify the desktop wrapper through `window.blastoDesktop.platform === 'desktop'`.
+
+| Help menu | Shortcut | Deep link | Workspace hash |
+| --- | --- | --- | --- |
+| Documentation / Documentación | F1 | `blasto-pulse://help/docs` | `#help/docs` |
+| Help Assistant / Asistente de ayuda | Cmd/Ctrl+Shift+H | `blasto-pulse://help/assistant` | `#help/assistant` |
+
+On a loaded workspace, the main process sends the hash to the preload over `pulse:help`. The preload preserves the current path and query. On startup or reconnect, the workspace opens at its root with the requested hash. The web app should handle both the initial hash and subsequent hash changes.
+
 ## Feature coverage
 
 | Web capability | Desktop integration |

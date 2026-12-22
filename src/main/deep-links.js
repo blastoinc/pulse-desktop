@@ -1,9 +1,12 @@
 const { parse } = require('./security')
+const helpRoutes = { docs: '/#help/docs', assistant: '/#help/assistant' }
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id)
 
 function route(value) {
   const url = parse(value)
   if (url?.protocol !== 'blasto-pulse:' || url.search || url.hash || value.includes('..')) return
+  if (value === 'blasto-pulse://help/docs') return helpRoutes.docs
+  if (value === 'blasto-pulse://help/assistant') return helpRoutes.assistant
   if (url.host === 'research' && url.pathname === '/new') return '/research/new'
   if (['', '/'].includes(url.pathname)) {
     if (url.host === 'dashboard') return '/'
@@ -32,4 +35,4 @@ function register(app, visit, receive = () => false) {
   dispatch(process.argv)
   app.setAsDefaultProtocolClient('blasto-pulse')
 }
-module.exports = { validId, route, register }
+module.exports = { validId, route, register, helpRoutes }
