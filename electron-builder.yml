@@ -1,0 +1,39 @@
+appId: "dev.blasto.pulse.desktop"
+productName: "Blasto Pulse Desktop"
+copyright: Copyright © Blasto Inc
+asar: true
+files:
+  - src/**/*
+  - assets/**/*
+protocols:
+  - name: Blasto Pulse
+    schemes: [blasto-pulse]
+publish:
+  provider: github
+  owner: "blastoinc"
+  repo: "pulse-desktop"
+  releaseType: draft
+mac:
+  icon: build/icon.png
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+linux:
+  icon: build/icon.png
+  category: Development
+  mimeTypes: [x-scheme-handler/blasto-pulse]
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]

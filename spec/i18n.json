@@ -1,0 +1,16 @@
+{
+  "schema": "blasto.i18n.v5",
+  "version": 5,
+  "service": "pulse-desktop",
+  "pairsWith": "blastoinc/pulse",
+  "locales": {"en":"en-US","es":"es-ES"},
+  "default": "en",
+  "preferences": ["auto","en","es"],
+  "negotiation": ["saved","system BCP-47 list","en"],
+  "resources": "src/shared/locales/{language}.json",
+  "placeholders": "{{name}}",
+  "keyParity": true,
+  "placeholderParity": true,
+  "allowEmpty": false,
+  "dateTime": "Intl.DateTimeFormat"
+}

@@ -1,0 +1,30 @@
+{
+  "schema": "blasto.service.v5",
+  "version": 5,
+  "id": "pulse-desktop",
+  "name": "Blasto Pulse Desktop",
+  "repository": "blastoinc/pulse-desktop",
+  "appId": "dev.blasto.pulse.desktop",
+  "platforms": ["macOS", "Windows", "Linux"],
+  "workspace": "https://pulse.blasto.dev",
+  "pairsWith": "blastoinc/pulse",
+  "api": {
+    "version": 1,
+    "compatibility": "additive",
+    "rules": ["Ignore unknown fields and features", "Missing capabilities are unavailable", "Anonymous sessions can connect"],
+    "probes": ["/api/capabilities", "/api/health", "/api/auth/me"],
+    "features": ["pain_mining", "pulse_score", "stress_test", "planning_worksheets", "vibe_handoff"]
+  },
+  "capabilities": ["native_menu", "tray", "research_launcher", "score_notifications", "vibe_handoff", "workspace_switching", "auto_update", "safe_mode"],
+  "protocol": "blasto-pulse://",
+  "routes": {
+    "research/new": "/research/new",
+    "opportunity/<id>": "/opportunities/<id>",
+    "stress-test/<id>": "/stress-test/<id>",
+    "settings": "/settings"
+  },
+  "autoUpdate": {"provider":"github","owner":"blastoinc","repo":"pulse-desktop","prerelease":false,"downgrade":false,"confirmRestart":true},
+  "safeMode": {"startupWindowMs":30000,"crashThreshold":3,"autoConnect":false,"autoUpdate":false,"resetPreferences":true},
+  "settingsVersion": 2,
+  "i18n": "i18n.json"
+}

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Blasto Pulse Desktop</title>
+  <link rel="stylesheet" href="shell.css">
+  <script defer src="shell.js"></script>
+</head>
+<body>
+<main>
+  <header><img src="../../assets/icon.svg" width="44" height="44" alt="">Blasto Pulse Desktop</header>
+  <h1 aria-live="polite"></h1>
+  <aside hidden><p data-key="warning"></p><button id="reset" data-key="reset"></button></aside>
+  <p data-key="hint"></p>
+  <form>
+    <label><span data-key="workspace"></span><input id="workspace" type="url" list="recent" required spellcheck="false"></label>
+    <datalist id="recent"></datalist>
+    <label><span data-key="vibe"></span><input id="vibe" type="url" required spellcheck="false"></label>
+    <section>
+      <label><span data-key="language"></span><select id="language">
+        <option value="auto" data-key="auto"></option><option value="en">EN · English</option><option value="es">ES · Español</option>
+      </select></label>
+      <label><span data-key="theme"></span><select id="theme">
+        <option value="system" data-key="system"></option><option value="light" data-key="light"></option><option value="dark" data-key="dark"></option>
+      </select></label>
+    </section>
+    <small role="status"></small>
+    <button type="submit" disabled></button>
+  </form>
+</main>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# Blasto Pulse Desktop
+
+Blasto Inc’s Electron client for [Blasto Pulse](https://github.com/blastoinc/pulse) on macOS, Windows, and Linux.
+
+Install the appropriate package from [GitHub Releases](https://github.com/blastoinc/pulse-desktop/releases). On first launch, confirm `https://pulse.blasto.dev` or enter a trusted HTTPS origin. Pulse probes capabilities, health, and your session. A signed-out user can proceed to login. If the server is unavailable, check the address and select Retry.
+
+## Desktop controls
+
+- Press **Cmd/Ctrl+Shift+R** for new market research or **Cmd/Ctrl+,** for desktop settings. The tray also opens research, restores the window, changes language, and quits.
+- Closing hides the window. Use Quit to exit. Each workspace uses its own persistent Chromium session.
+- Choose system, light, or dark appearance for desktop UI. Automatic language follows system preferences with English fallback.
+- After three rapid startup failures the recovery screen offers a retry or a desktop preference reset. Reset leaves workspace cookies and server data intact.
+- Open `blasto-pulse://research/new`, `blasto-pulse://opportunity/42`, `blasto-pulse://stress-test/42`, or `blasto-pulse://settings` to navigate in the current workspace. Settings links target the web settings page.
+
+## Pulse integration
+
+The workspace can call these asynchronous methods on `window.blastoDesktop`. Only connect to a server you trust.
+
+| Method | Behavior |
+| --- | --- |
+| `discover()` | Returns online and authentication flags and recognized v1 features. |
+| `notifyPulseScore({id,title,score})` | Shows a native alert. Scores from 80 indicate high potential, 60–79 are promising, and lower scores go on the watchlist. Clicking opens the opportunity. |
+| `openInVibe({id,title})` | Call from an Open in Blasto Vibe button. Sends the ID and title to the Vibe protocol handler and retries at the configured HTTPS origin under /ideas if the OS rejects the launch. |
+
+IDs accept up to 128 ASCII letters, digits, underscores or hyphens. The Vibe origin defaults to `https://vibe.blasto.dev`. The desktop client relies on the workspace to initiate bridge calls. An OS that silently accepts an unhandled link may prevent detection of a failed launch.
+
+## Development
+
+CommonJS sources live in src/main, src/preload, src/renderer and src/shared. See [service contract](spec/service.json), [localization contract](spec/i18n.json) and [release guide](docs/DESKTOP_RELEASE.md). Settings are stored in settings.json under Electron userData. Schema v2 migrates v1 serverUrl and preserves recent workspaces.
+
+GitHub Actions uses Node 22 for dependency installation, syntax checks, unit tests and packaging. Keep local checks limited to `node --check` on individual JS files and icon regeneration with `node scripts/generate-icons.js`. Update the SVG and generator geometry together.

@@ -1,0 +1,21 @@
+{
+  "name":"pulse-desktop",
+  "productName":"Blasto Pulse Desktop",
+  "version":"1.0.0",
+  "description":"Research markets and evaluate opportunities with Blasto Pulse.",
+  "author":"Blasto Inc <support@blasto.dev>",
+  "homepage":"https://pulse.blasto.dev",
+  "repository":"github:blastoinc/pulse-desktop",
+  "private":true,
+  "main":"src/main/index.js",
+  "scripts":{
+    "start":"electron .",
+    "icons":"node scripts/generate-icons.js",
+    "lint:syntax":"node scripts/syntax.js",
+    "test":"node --test test/*.test.js",
+    "build":"electron-builder --publish never",
+    "release":"electron-builder --publish always"
+  },
+  "dependencies":{"electron-updater":"^6.6.2"},
+  "devDependencies":{"electron":"^42.0.0","electron-builder":"^26.0.12","yaml":"^2.7.0"}
+}
