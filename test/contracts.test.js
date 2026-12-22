@@ -34,6 +34,35 @@ test('translations have identical keys and tokens', () => {
   }
 })
 
+test('Spanish desktop copy uses formal usted and avoids em dashes', () => {
+  const informal = [
+    'tú|tu|tus|ti|contigo|tuy[oa]s?|te',
+    'puedes|quieres|tienes|decides|necesitas|debes|sabes|haces|eliges|cambias|cambiáis',
+    'digas|puedas|quieras|tengas|hagas|necesites|inténtalo|pruébalo|conectarte'
+  ].join('|')
+  const commands = [
+    'empieza|comienza|crea|elige|configura|contacta|instala|abre|selecciona|escribe',
+    'haz|pon|revisa|guarda|pulsa|usa|vuelve|lee|descubre|conoce|conecta|activa|cambia',
+    'añade|agrega|envía|ejecuta|conserva|toma|observa|espera|termina|ahorra|inicia',
+    'introduce|ingresa|restablece|intenta',
+    // Require a command cue for words also used as nouns, e.g. "Prueba de estrés".
+    '(?:prueba|descarga|consulta)\\s+(?:el|la|los|las|un|una|su|sus|este|esta|esto|Blasto|Pulse|ahora|aquí)'
+  ].join('|')
+  const informalWord = new RegExp('(?<![\\p{L}\\p{N}_])(?:' + informal + ')(?![\\p{L}\\p{N}_])', 'iu')
+  const command = new RegExp('(?:^|[.!?¡:·])\\s*(?:' + commands + ')(?![\\p{L}\\p{N}_])', 'imu')
+
+  // All bundled Spanish UI, including native menus and loopback pages, uses this catalog.
+  for (const [key, value] of Object.entries(messages.es)) {
+    const copy = value.normalize('NFC').replace(/{{\w+}}/g, '{}')
+    const label = `es.${key}: ${value}`
+    assert.doesNotMatch(copy, informalWord, label)
+    assert.doesNotMatch(copy, command, label)
+    if (copy.includes('\u2014')) {
+      assert.match(copy.trim(), /^(?:[^\u2014]+·\s*)?\u2014$/u, label)
+    }
+  }
+})
+
 test('shell labels and status titles exist in every language', () => {
   const html = fs.readFileSync('src/renderer/shell.html', 'utf8')
   const keys = [...html.matchAll(/data-key="(\w+)"/g)].map(match => match[1])
