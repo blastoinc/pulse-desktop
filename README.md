@@ -7,7 +7,7 @@ Install the appropriate package from [GitHub Releases](https://github.com/blasto
 ## Desktop controls
 
 - Press **Cmd/Ctrl+Shift+R** for new market research or **Cmd/Ctrl+,** for desktop settings. The tray also opens research, restores the window, changes language, and quits.
-- Closing hides the window. Use Quit to exit. Each workspace uses its own persistent Chromium session.
+- Closing hides the window. Use Quit to exit. Workspaces share the persistent `persist:blasto-pulse` Chromium profile. After upgrading from separate profiles you may need to sign in again. See [web capabilities and integration](docs/WEB_PARITY.md).
 - Choose system, light, or dark appearance for desktop UI. Automatic language follows system preferences with English fallback.
 - After three rapid startup failures the recovery screen offers a retry or a desktop preference reset. Reset leaves workspace cookies and server data intact.
 - Open `blasto-pulse://research/new`, `blasto-pulse://opportunity/42`, `blasto-pulse://stress-test/42`, or `blasto-pulse://settings` to navigate in the current workspace. Settings links target the web settings page.

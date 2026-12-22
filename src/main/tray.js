@@ -4,7 +4,7 @@ function createTray({ Tray, Menu }, icon, visit) {
   tray.on('click', () => visit())
   return actions => {
     const { t, workspace, status } = actions
-    tray.setToolTip('Blasto Pulse Desktop · ' + t(status))
+    tray.setToolTip(t('title', { status: t(status) }))
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: t(status) + ' · ' + new URL(workspace).host, enabled: false },
       ...shortcuts(actions), languageMenu(actions), { label: t('quit'), role: 'quit' }

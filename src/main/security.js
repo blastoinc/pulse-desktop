@@ -45,4 +45,12 @@ function guard(contents, workspace, shellPage, open, navigate) {
   })
 }
 
-module.exports = { preferences, parse, origin, external, trusted, guard }
+// Resource matching only. Navigation remains HTTPS-only.
+function workspaceResource(value, workspace) {
+  const url = parse(value)
+  if (!url || !origin(workspace)) return false
+  if (url.protocol === 'https:') return url.origin === workspace
+  return ['ws:', 'wss:'].includes(url.protocol) && url.host === new URL(workspace).host
+}
+
+module.exports = { workspaceResource, preferences, parse, origin, external, trusted, guard }

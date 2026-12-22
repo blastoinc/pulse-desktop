@@ -20,4 +20,10 @@ function i18n(saved, system) {
     t: (key, vars = {}) => strings[key].replace(/{{(\w+)}}/g, (_, name) => vars[name] ?? '')
   }
 }
-module.exports = { i18n, negotiate, locales, messages }
+function systemLanguages(app) {
+  const tags = []
+  try { tags.push(...(app.getPreferredSystemLanguages?.() || [])) } catch {}
+  try { tags.push(app.getLocale()) } catch {}
+  return tags
+}
+module.exports = { systemLanguages, i18n, negotiate, locales, messages }

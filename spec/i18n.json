@@ -6,7 +6,15 @@
   "locales": {"en":"en-US","es":"es-ES"},
   "default": "en",
   "preferences": ["auto","en","es"],
-  "negotiation": ["saved","system BCP-47 list","en"],
+  "negotiation": ["saved","app.getPreferredSystemLanguages()", "app.getLocale()","en"],
+  "workspace": {
+    "partition": "persist:blasto-pulse",
+    "Accept-Language": {"en":"en-US,en;q=0.9","es":"es-ES,es;q=0.9"},
+    "subscription": "blastoDesktop.onLocaleChanged",
+    "event": "blasto:locale-change",
+    "reload": false
+  },
+  "surfaces": ["shell", "title", "menu", "tray", "updates", "notifications", "downloads", "contextMenu", "loopbackAuth", "find"],
   "resources": "src/shared/locales/{language}.json",
   "placeholders": "{{name}}",
   "keyParity": true,

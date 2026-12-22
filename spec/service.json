@@ -13,11 +13,27 @@
     "compatibility": "additive",
     "rules": ["Ignore unknown fields and features", "Missing capabilities are unavailable", "Anonymous sessions can connect"],
     "probes": ["/api/capabilities", "/api/health", "/api/auth/me"],
-    "features": ["pain_mining", "pulse_score", "stress_test", "planning_worksheets", "vibe_handoff"]
+    "features": ["pain_mining", "pulse_score", "stress_test", "planning_worksheets", "vibe_handoff", "markdown_export", "project_import", "project_sharing", "email_notifications", "offline_research", "willingness_to_pay", "incumbent_weakness", "workflow_bottlenecks", "regulatory_shifts", "clarifying_prompts"]
   },
-  "capabilities": ["native_menu", "tray", "research_launcher", "score_notifications", "vibe_handoff", "workspace_switching", "auto_update", "safe_mode"],
+  "capabilities": ["native_menu", "tray", "research_launcher", "score_notifications", "vibe_handoff", "workspace_switching", "auto_update", "safe_mode", "native_downloads", "file_uploads", "spellcheck_context_menu", "locale_sync", "theme_sync", "oauth_callbacks", "find_in_page"],
   "protocol": "blasto-pulse://",
+  "webParity": {
+    "mapping": "docs/WEB_PARITY.md",
+    "partition": "persist:blasto-pulse",
+    "session": ["cookies", "bearer"],
+    "webEndpoints": ["/api/auth/setup", "/api/auth/register", "/api/auth/login", "/api/projects/import"],
+    "authCallbacks": ["blasto-pulse://auth/callback", "http://127.0.0.1:<ephemeral>/auth/callback"],
+    "realtime": ["ws:", "wss:", "text/event-stream"],
+    "downloads": ["will-download", "save_dialog", "progress", "reveal"],
+    "contextMenu": ["cut", "copy", "paste", "pasteAndMatchStyle", "selectAll", "copyLink", "suggestions"],
+    "localeHeader": "Accept-Language"
+  },
   "routes": {
+    "dashboard": "/",
+    "opportunities": "/opportunities",
+    "stress-test": "/stress-test",
+    "worksheets": "/worksheets",
+    "shared": "/shared",
     "research/new": "/research/new",
     "opportunity/<id>": "/opportunities/<id>",
     "stress-test/<id>": "/stress-test/<id>",

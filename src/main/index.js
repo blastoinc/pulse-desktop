@@ -2,14 +2,16 @@ const electron = require('electron')
 const { app, BrowserWindow, Menu, Notification, ipcMain, nativeTheme, shell, session, screen } = electron
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { createHash } = require('node:crypto')
+const { partition, themePayload, syncHeaders, acceptLanguage } = require('./session')
+const { authFlows } = require('./auth')
+const { downloads } = require('./downloads')
 const { preferences, origin, external, guard } = require('./security')
 const { createStore, languages, themes } = require('./store')
 const { register } = require('./deep-links')
 const { discover } = require('./api')
 const { notify, handoff } = require('./notifications')
-const { i18n } = require('../shared/i18n')
-const { menu } = require('./menu')
+const { i18n, systemLanguages } = require('../shared/i18n')
+const { menu, contextMenu } = require('./menu')
 const { createTray } = require('./tray')
 const { updates } = require('./updater')
 
@@ -19,15 +21,56 @@ let win, store, tray, update, safe, quitting, pending, checked
 let status = 'offline'
 let attempt = 0
 const config = () => store.get()
-const locale = () => i18n(config().language, app.getPreferredSystemLanguages())
+const locale = () => i18n(config().language, systemLanguages(app))
 const open = link => external(link) ? shell.openExternal(external(link)) : Promise.reject(new Error('URL'))
-const workspaceSession = base => session.fromPartition('persist:' + createHash('sha256').update(base).digest('hex'))
-const probe = base => discover(base, (url, options) => workspaceSession(base).fetch(url, options))
+let isolated, lastLanguage
+const auth = authFlows(locale)
+const probe = base => discover(base, (url, options) => isolated.fetch(url, {
+  ...options, headers: { ...options.headers, 'Accept-Language': acceptLanguage(locale().language) }
+}))
+const timestamp = () => locale().format(Date.now())
+const isWorkspace = contents => contents && contents === win.webContents && !contents.isDestroyed() &&
+  !safe && config().configured && contents.getURL().startsWith(config().workspace + '/')
+
+function send(channel, payload) {
+  if (!win || win.isDestroyed()) return
+  const contents = win.webContents
+  if (contents.getURL() === page || isWorkspace(contents)) contents.send(channel, payload)
+}
+
+function syncTheme() {
+  send('pulse:theme', themePayload(nativeTheme))
+}
+
+function findLabels() {
+  const { t } = locale()
+  return { find: t('find'), close: t('close') }
+}
+
+function syncLocale() {
+  lastLanguage = locale().language
+  send('pulse:find-labels', findLabels())
+  send('pulse:locale', lastLanguage)
+}
 
 function refresh() {
-  nativeTheme.themeSource = config().theme
+  const { t, language } = locale()
+  win.setTitle(t('title', { status: t(status) }))
+  if (language !== lastLanguage) syncLocale()
+  if (nativeTheme.themeSource !== config().theme) {
+    nativeTheme.themeSource = config().theme
+    syncTheme()
+  }
   const actions = {
-    ...config(), status, visit, update, t: locale().t,
+    ...config(), status, visit, update, t,
+    find: () => send('pulse:find', findLabels()),
+    history(offset) {
+      const history = win.webContents.navigationHistory
+      if (!safe && status !== 'checking' && history.canGoToOffset(offset)) {
+        const target = history.getEntryAtIndex(history.getActiveIndex() + offset).url
+        if (target === page || target.startsWith(config().workspace + '/')) history.goToOffset(offset)
+      }
+    },
     settings() {
       visit()
       showShell(safe ? 'safe' : 'settings')
@@ -35,7 +78,6 @@ function refresh() {
     change(language) {
       store.save({ language })
       refresh()
-      if (win.webContents.getURL() === page) win.reload()
     }
   }
   menu(Menu, actions)
@@ -67,11 +109,9 @@ function showShell(reason) {
   load(page)
 }
 
-function createWindow(base) {
+function createWindow() {
   const previous = win
-  const isolated = workspaceSession(base)
-  isolated.setPermissionRequestHandler((_, __, respond) => respond(false))
-  isolated.setPermissionCheckHandler(() => false)
+  auth.cancel()
   const bounds = config().bounds
   const visible = bounds && screen.getAllDisplays().some(({ workArea: a }) =>
     bounds.x + bounds.width > a.x + 64 && bounds.x < a.x + a.width - 64 &&
@@ -79,11 +119,27 @@ function createWindow(base) {
   win = new BrowserWindow({
     ...(visible ? bounds : { width: 1180, height: 820 }),
     minWidth: 640, minHeight: 480, icon: asset('icon-256.png'),
-    title: 'Blasto Pulse Desktop', backgroundColor: '#282725',
+    title: locale().t('appName'), backgroundColor: '#282725',
     webPreferences: { ...preferences, session: isolated, preload: path.join(__dirname, '../preload/index.js') }
   })
   previous?.destroy()
   const contents = win.webContents
+  win.on('page-title-updated', event => event.preventDefault())
+  contents.on('did-navigate', auth.cancel)
+  contents.on('did-finish-load', () => {
+    if (isWorkspace(contents) && status !== 'online') {
+      status = 'online'
+      refresh()
+    } else if (contents.getURL() === page && status === 'online') {
+      status = 'settings'
+      refresh()
+    }
+    syncLocale()
+    syncTheme()
+  })
+  contents.on('context-menu', (_, params) => {
+    Menu.buildFromTemplate(contextMenu(locale().t, params, contents, electron.clipboard)).popup({ window: win })
+  })
   guard(contents, () => config().workspace, page, url => open(url).catch(() => {}), load)
   contents.on('did-fail-load', (_, code, description, url, main) => {
     if (main && code !== -3 && url !== page && status === 'online') showShell('offline')
@@ -119,7 +175,7 @@ async function connect(base, startup = false) {
   const changed = base !== config().workspace
   store.connect(base)
   safe = false
-  if (changed) createWindow(base)
+  if (changed) createWindow()
   status = 'online'
   refresh()
   const target = pending || '/'
@@ -147,12 +203,14 @@ function handle(channel, callback) {
 
 function bind() {
   handle('desktop:state', state)
-  handle('desktop:save', ({ theme, language }) => {
+  handle('desktop:save', payload => {
+    const { theme, language } = payload || {}
     if (themes.includes(theme) && languages.includes(language)) store.save({ theme, language })
     refresh()
     return state()
   })
-  handle('desktop:connect', ({ workspace, vibe }) => {
+  handle('desktop:connect', payload => {
+    const { workspace, vibe } = payload || {}
     if (!origin(workspace) || !origin(vibe)) return { error: 'invalid' }
     store.save({ vibe: origin(vibe) })
     return connect(origin(workspace))
@@ -162,25 +220,46 @@ function bind() {
     store.reset()
     safe = false
     pending = checked = undefined
-    createWindow(config().workspace)
+    createWindow()
     showShell('welcome')
   })
   handle('pulse:score', idea => {
     const base = config().workspace
-    return notify(Notification, idea, locale().t, route => visit(base === config().workspace ? route : undefined))
+    return notify(Notification, idea, locale().t, route => visit(base === config().workspace ? route : undefined), timestamp())
   })
   handle('pulse:vibe', idea => handoff(idea, config().vibe, open).catch(() => false))
+  handle('pulse:oauth', mode => {
+    const contents = win.webContents
+    const frame = contents.mainFrame
+    return auth.start(mode, data => {
+      if (isWorkspace(contents) && frame === contents.mainFrame) {
+        frame.send('pulse:auth', data)
+        visit()
+      }
+    })
+  })
+  for (const channel of ['desktop:find','pulse:search']) {
+    handle(channel, query => {
+      if (typeof query !== 'string' || query.length > 512) return
+      if (query) win.webContents.findInPage(query)
+      else win.webContents.stopFindInPage('clearSelection')
+    })
+  }
   handle('pulse:discover', () => probe(config().workspace))
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.setAppUserModelId('dev.blasto.pulse.desktop')
-  register(app, visit)
-  app.on('activate', () => visit())
+  register(app, visit, auth.receive)
+  app.on('activate', () => {
+    if (win && tray && lastLanguage !== locale().language) refresh()
+    visit()
+  })
   function prepareQuit() {
     if (quitting) return
     quitting = true
+    auth.cancel()
     if (win && !win.isDestroyed()) store.save({ bounds: win.getNormalBounds() })
     store?.stable()
   }
@@ -189,12 +268,18 @@ else {
   app.whenReady().then(() => {
     store = createStore(path.join(app.getPath('userData'), 'settings.json'))
     safe = store.start()
+    isolated = session.fromPartition(partition)
+    isolated.setPermissionRequestHandler((_, __, respond) => respond(false))
+    isolated.setPermissionCheckHandler(() => false)
+    syncHeaders(isolated, () => config().workspace, () => lastLanguage || locale().language)
+    downloads(isolated, electron, locale, isWorkspace)
+    nativeTheme.on('updated', syncTheme)
     setTimeout(() => store.stable(), 30000).unref()
-    createWindow(config().workspace)
+    createWindow()
     bind()
     tray = createTray(electron, asset('tray-icon.png'), visit)
     if (!safe && app.isPackaged && (process.platform !== 'linux' || process.env.APPIMAGE)) {
-      update = updates(require('electron-updater').autoUpdater, electron.dialog, key => locale().t(key))
+      update = updates(require('electron-updater').autoUpdater, electron.dialog, key => locale().t(key), timestamp)
     }
     if (safe || !config().configured) showShell(safe ? 'safe' : 'welcome')
     else {

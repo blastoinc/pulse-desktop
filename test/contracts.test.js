@@ -27,8 +27,22 @@ test('translations have identical keys and tokens', () => {
   const tokens = value => (value.match(/{{\w+}}/g) || []).sort()
   assert.deepEqual(Object.keys(en).sort(), Object.keys(es).sort())
   for (const key of Object.keys(en)) {
+    assert.equal(typeof en[key], 'string', key)
+    assert.equal(typeof es[key], 'string', key)
     assert.ok(en[key].trim() && es[key].trim(), key)
     assert.deepEqual(tokens(en[key]), tokens(es[key]), key)
+  }
+})
+
+test('shell labels and status titles exist in every language', () => {
+  const html = fs.readFileSync('src/renderer/shell.html', 'utf8')
+  const keys = [...html.matchAll(/data-key="(\w+)"/g)].map(match => match[1])
+  for (const lang of Object.keys(messages)) {
+    const { t } = i18n(lang)
+    for (const key of keys) assert.ok(t(key).trim(), key)
+    for (const key of ['online','offline','welcome','checking','safe','settings']) {
+      assert.ok(t('title', { status: t(key) }).includes(t(key)))
+    }
   }
 })
 

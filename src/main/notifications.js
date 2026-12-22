@@ -6,12 +6,12 @@ function validIdea(idea) {
     idea.title.trim().length > 0 && idea.title.length <= 180 && !/[\x00-\x1f]/.test(idea.title)
 }
 
-function notify(Notification, idea, t, visit) {
+function notify(Notification, idea, t, visit, timestamp = '') {
   if (!validIdea(idea) || !Number.isFinite(idea.score) || idea.score < 0 ||
       idea.score > 100 || !Notification.isSupported()) return false
   const badge = t(idea.score >= 80 ? 'high' : idea.score >= 60 ? 'medium' : 'low')
   const notice = new Notification({
-    title: idea.title, body: t('score', { score: idea.score, badge })
+    title: idea.title, body: t('score', { score: idea.score, badge }) + (timestamp ? ' · ' + timestamp : '')
   })
   notice.on('click', () => visit(route('blasto-pulse://opportunity/' + idea.id)))
   notice.show()

@@ -35,3 +35,8 @@ select('form').onsubmit = async event => {
     submit.textContent = strings.retry
   } else if (result) render(result)
 }
+api.onLocaleChanged(async () => {
+  const state = await api.state()
+  select('#language').value = state.language
+  render(state)
+})

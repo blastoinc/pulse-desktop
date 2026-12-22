@@ -1,5 +1,5 @@
 const { origin } = require('./security')
-const features = ['pain_mining', 'pulse_score', 'stress_test', 'planning_worksheets', 'vibe_handoff']
+const features = ['pain_mining', 'pulse_score', 'stress_test', 'planning_worksheets', 'vibe_handoff', 'markdown_export', 'project_import', 'project_sharing', 'email_notifications', 'offline_research', 'willingness_to_pay', 'incumbent_weakness', 'workflow_bottlenecks', 'regulatory_shifts', 'clarifying_prompts']
 
 async function discover(base, request = fetch) {
   if (!origin(base)) throw new TypeError('workspace')
