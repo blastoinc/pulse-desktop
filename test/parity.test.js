@@ -1,5 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const { EventEmitter } = require('node:events')
 const { i18n, systemLanguages } = require('../src/shared/i18n')
 const { partition, acceptLanguage, syncHeaders, themePayload } = require('../src/main/session')
@@ -7,8 +9,8 @@ const { parseAuthCallback, startLoopbackAuth, authFlows } = require('../src/main
 const { safeFilename, downloads } = require('../src/main/downloads')
 const { contextMenu, shortcuts, menu } = require('../src/main/menu')
 const { workspaceResource, trusted } = require('../src/main/security')
-const service = require('../spec/service.json')
-const contract = require('../spec/i18n.json')
+const service = JSON.parse(fs.readFileSync(path.join(__dirname, '../spec/service.blastospec'), 'utf8'))
+const contract = JSON.parse(fs.readFileSync(path.join(__dirname, '../spec/i18n.blastospec'), 'utf8'))
 const base = service.workspace
 
 test('system language fallback and live workspace headers', () => {

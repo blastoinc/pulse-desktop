@@ -47,7 +47,7 @@ test('packages with raw source, maps or missing entry points are rejected', t =>
   }
   check(app)
   check(app, dir)
-  for (const name of ['src/main/index.js', 'test/core.test.js', 'spec/service.json', 'scripts/syntax.js', 'README.md',
+  for (const name of ['src/main/index.js', 'test/core.test.js', 'spec/service.blastospec', 'scripts/syntax.js', 'README.md',
     'node_modules/semver/index.js', 'dist-app/main.js.map', 'dist-app/main.ts', 'dist-app/view.tsx', 'dist-app/tool.py', 'dist-app/src/a.js']) {
     assert.throws(() => check({ ...app, [name]: 'x' }), /must not ship/, name)
   }

@@ -4,8 +4,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const yaml = require('yaml')
 const { i18n, negotiate, locales, messages } = require('../src/shared/i18n')
-const service = require('../spec/service.json')
-const contract = require('../spec/i18n.json')
+const service = JSON.parse(fs.readFileSync(path.join(__dirname, '../spec/service.blastospec'), 'utf8'))
+const contract = JSON.parse(fs.readFileSync(path.join(__dirname, '../spec/i18n.blastospec'), 'utf8'))
 
 test('BCP-47 preferences and localized timestamps', () => {
   assert.equal(negotiate('es', ['en-US']), 'es')
