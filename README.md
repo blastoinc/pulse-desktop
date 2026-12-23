@@ -29,4 +29,6 @@ IDs accept up to 128 ASCII letters, digits, underscores or hyphens. The Vibe ori
 
 CommonJS sources live in src/main, src/preload, src/renderer and src/shared. See [service contract](spec/service.json), [localization contract](spec/i18n.json), [release guide](docs/DESKTOP_RELEASE.md) and [signing setup](docs/SIGNING.md). Settings are stored in settings.json under Electron userData. Schema v2 migrates v1 serverUrl and preserves recent workspaces.
 
+`npm start` runs from `src/`. Packages contain only the minified `dist-app/` bundle and runtime assets, and CI rejects any that include raw source or source maps.
+
 GitHub Actions uses Node 22 for dependency installation, syntax checks, unit tests and packaging. Keep local checks limited to `node --check` on individual JS files and icon regeneration with `node scripts/generate-icons.js`. Update the SVG and generator geometry together.

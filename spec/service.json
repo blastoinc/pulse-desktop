@@ -45,6 +45,7 @@
   },
   "autoUpdate": {"provider":"github","owner":"blastoinc","repo":"pulse-desktop","prerelease":false,"downgrade":false,"confirmRestart":true},
   "safeMode": {"startupWindowMs":30000,"crashThreshold":3,"autoConnect":false,"autoUpdate":false,"resetPreferences":true},
+  "distribution": {"contents":"compiled-only","entry":"dist-app/main.js","bundle":"scripts/bundle-app.js","verify":"scripts/verify-compiled.js"},
   "settingsVersion": 2,
   "i18n": "i18n.json"
 }

@@ -106,7 +106,7 @@ test('repository branding', () => {
   const forbidden = new RegExp([['blasto','333'],['fore','man']].map(parts => parts.join('')).join('|'), 'i')
   function scan(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (['.git','node_modules','dist','package-lock.json'].includes(entry.name)) continue
+      if (['.git','node_modules','dist','dist-app','package-lock.json'].includes(entry.name)) continue
       const name = path.join(dir, entry.name)
       assert.doesNotMatch(name, forbidden)
       if (entry.isDirectory()) scan(name)

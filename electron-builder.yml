@@ -4,9 +4,20 @@ copyright: Copyright © Blasto Inc
 asar: true
 # Names without spaces stay the same in update metadata, GitHub Releases and download URLs.
 artifactName: "Blasto-Pulse-Desktop-${version}-${os}-${arch}.${ext}"
+extraMetadata:
+  main: dist-app/main.js
+# Ship compiled output only. scripts/bundle-app.js puts runtime dependencies in dist-app/main.js.
 files:
-  - src/**/*
+  - dist-app/**/*
   - assets/**/*
+  - LICENSE
+  - package.json
+  - "!**/*.map"
+  - "!src/**/*"
+  - "!test/**/*"
+  - "!spec/**/*"
+  - "!scripts/**/*"
+  - "!node_modules/**/*"
 protocols:
   - name: Blasto Pulse
     schemes: [blasto-pulse]
