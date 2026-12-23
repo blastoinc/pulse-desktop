@@ -12,7 +12,7 @@ const { createStore, createVault, migrate } = require('../src/main/store')
 const { menu } = require('../src/main/menu')
 const { authFlows, callback, parseAuthCallback } = require('../src/main/auth')
 const { i18n } = require('../src/shared/i18n')
-const service = require('../spec/service.json')
+const service = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'spec', 'service.blastospec'), 'utf8'))
 
 const origin = 'https://pulse.blasto.dev'
 const issuer = 'https://core.blasto.dev'
