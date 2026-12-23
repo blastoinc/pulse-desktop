@@ -2,7 +2,7 @@
 
 Blasto Inc’s Electron client for [Blasto Pulse](https://github.com/blastoinc/pulse) on macOS, Windows, and Linux.
 
-Install the appropriate package from [GitHub Releases](https://github.com/blastoinc/pulse-desktop/releases). On first launch, confirm `https://pulse.blasto.dev` or enter a trusted HTTPS origin. Pulse probes capabilities, health, and your session. A signed-out user can proceed to login. If the server is unavailable, check the address and select Retry.
+Blasto team members can install a package from the private [GitHub Releases](https://github.com/blastoinc/pulse-desktop/releases). Customers need the [public download location](docs/SIGNING.md#distribute-the-signed-installers), which is not set up yet. On first launch, confirm `https://pulse.blasto.dev` or enter a trusted HTTPS origin. Pulse probes capabilities, health, and your session. A signed-out user can proceed to login. If the server is unavailable, check the address and select Retry.
 
 ## Desktop controls
 
@@ -27,6 +27,6 @@ IDs accept up to 128 ASCII letters, digits, underscores or hyphens. The Vibe ori
 
 ## Development
 
-CommonJS sources live in src/main, src/preload, src/renderer and src/shared. See [service contract](spec/service.json), [localization contract](spec/i18n.json) and [release guide](docs/DESKTOP_RELEASE.md). Settings are stored in settings.json under Electron userData. Schema v2 migrates v1 serverUrl and preserves recent workspaces.
+CommonJS sources live in src/main, src/preload, src/renderer and src/shared. See [service contract](spec/service.json), [localization contract](spec/i18n.json), [release guide](docs/DESKTOP_RELEASE.md) and [signing setup](docs/SIGNING.md). Settings are stored in settings.json under Electron userData. Schema v2 migrates v1 serverUrl and preserves recent workspaces.
 
 GitHub Actions uses Node 22 for dependency installation, syntax checks, unit tests and packaging. Keep local checks limited to `node --check` on individual JS files and icon regeneration with `node scripts/generate-icons.js`. Update the SVG and generator geometry together.

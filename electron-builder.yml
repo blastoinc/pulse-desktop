@@ -2,6 +2,8 @@ appId: "dev.blasto.pulse.desktop"
 productName: "Blasto Pulse Desktop"
 copyright: Copyright © Blasto Inc
 asar: true
+# Names without spaces stay the same in update metadata, GitHub Releases and download URLs.
+artifactName: "Blasto-Pulse-Desktop-${version}-${os}-${arch}.${ext}"
 files:
   - src/**/*
   - assets/**/*

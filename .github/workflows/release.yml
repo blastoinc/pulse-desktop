@@ -2,7 +2,19 @@ name: Release
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - build/**
+      - electron-builder*
+      - package.json
+      - scripts/**
   workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign the packages. Fails if any signing credential is missing.
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -12,6 +24,12 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # Manual runs use the checkbox. Tag pushes use the SIGN_PACKAGES repository variable.
+      SIGN: ${{ inputs.sign == true || (github.event_name == 'push' && vars.SIGN_PACKAGES == 'true') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,22 +37,80 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
-      - run: npm run lint:syntax
-      - run: npm test
-      - name: Package without publishing
-        run: npm run build
-        env:
+      - name: Require signing credentials
+        if: env.SIGN == 'true'
+        run: node scripts/signing.js
+        env: &signing
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_PASSWORD || '' }}
-          WIN_CSC_LINK: ${{ runner.os == 'Windows' && secrets.WIN_CSC_LINK || '' }}
-          WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.WIN_CSC_PASSWORD || '' }}
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
-      - uses: actions/upload-artifact@v4
+          LINUX_GPG_PRIVATE_KEY: ${{ runner.os == 'Linux' && secrets.LINUX_GPG_PRIVATE_KEY || '' }}
+          LINUX_GPG_PASSPHRASE: ${{ runner.os == 'Linux' && secrets.LINUX_GPG_PASSPHRASE || '' }}
+          LINUX_GPG_FINGERPRINT: ${{ vars.LINUX_GPG_FINGERPRINT }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERTIFICATE_PROFILE: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_SIGNER_NAME: ${{ runner.os == 'Windows' && secrets.AZURE_SIGNER_NAME || '' }}
+      - run: npm install --no-audit --no-fund
+      - run: npm run lint:syntax
+      - run: npm test
+      - name: Package unsigned
+        if: env.SIGN != 'true'
+        run: npm run build
+      - name: Package, sign and verify
+        if: env.SIGN == 'true' && runner.os != 'Windows'
+        run: npm run build:signed
+        env: *signing
+      - name: Prepare the Windows app for signing
+        if: env.SIGN == 'true' && runner.os == 'Windows'
+        shell: bash
+        run: SIGN_STAGE=app npm run build:signed
+        env: *signing
+      # Log in just before signing because the GitHub identity token is short-lived.
+      - name: Log in to Azure
+        if: env.SIGN == 'true' && runner.os == 'Windows'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        env:
+          AZURE_CORE_OUTPUT: none
         with:
-          name: pulse-${{ runner.os }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign and timestamp the Windows app
+        if: env.SIGN == 'true' && runner.os == 'Windows'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist\win-unpacked
+          files-folder-filter: exe
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+      - name: Package, sign and verify the Windows installer
+        if: env.SIGN == 'true' && runner.os == 'Windows'
+        shell: bash
+        run: npm run build:signed -- --prepackaged dist/win-unpacked
+        env: *signing
+      - name: Check update metadata
+        run: node scripts/verify-updates.js
+      - name: Rehearse Windows signing with a temporary certificate
+        if: github.event_name == 'pull_request' && runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/rehearse-windows-signing.ps1
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: pulse-${{ runner.os }}-${{ env.SIGN == 'true' && 'signed' || 'unsigned' }}
           if-no-files-found: error
           path: |
             dist/*.dmg
@@ -42,6 +118,7 @@ jobs:
             dist/*.exe
             dist/*.AppImage
             dist/*.deb
+            dist/*.asc
             dist/*.blockmap
             dist/latest*.yml
   draft:
