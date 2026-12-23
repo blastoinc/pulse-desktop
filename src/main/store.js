@@ -2,6 +2,7 @@ const fs = require('node:fs')
 const { origin } = require('./security')
 const home = 'https://pulse.blasto.dev'
 const vibe = 'https://vibe.blasto.dev'
+const clientId = 'pulse-desktop'
 const languages = ['auto', 'en', 'es']
 const themes = ['system', 'light', 'dark']
 
@@ -14,6 +15,10 @@ function migrate(data = {}) {
     bounds.width >= 640 && bounds.height >= 480 && bounds.width <= 20000 && bounds.height <= 20000
   return {
     version: 2, workspace, vibe: origin(data.vibe) || vibe,
+    // Optional Core sign-in settings. Without coreOrigin the workspace names its Core.
+    coreOrigin: origin(data.coreOrigin) || null,
+    ssoClientId: typeof data.ssoClientId === 'string' && /^[A-Za-z0-9][\w.-]{0,99}$/.test(data.ssoClientId)
+      ? data.ssoClientId : clientId,
     language: languages.includes(data.language) ? data.language : 'auto',
     theme: themes.includes(data.theme) ? data.theme : 'system',
     bounds: valid ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null,
@@ -49,8 +54,29 @@ function createStore(file) {
     stable: () => save({ started: null, crashes: 0 }),
     connect(workspace) {
       if (!origin(workspace)) throw new TypeError('workspace')
-      save({ workspace, configured: true, recent: [workspace, ...state.recent] })
+      const other = workspace !== state.workspace && { coreOrigin: null, ssoClientId: null }
+      save({ workspace, configured: true, ...other, recent: [workspace, ...state.recent] })
     }
   }
 }
-module.exports = { migrate, createStore, languages, themes }
+
+/** Keeps the Core session encrypted by the OS. Without OS encryption it lasts until the app quits. */
+function createVault(file, safeStorage, platform = process.platform) {
+  const secure = () => safeStorage.isEncryptionAvailable() &&
+    (platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
+  function read() {
+    try {
+      const data = fs.readFileSync(file)
+      return secure() ? JSON.parse(safeStorage.decryptString(data)) : null
+    } catch { return null }
+  }
+  function save(value) {
+    try {
+      if (!value || !secure()) return fs.rmSync(file, { force: true })
+      fs.writeFileSync(file + '.tmp', safeStorage.encryptString(JSON.stringify(value)), { mode: 0o600 })
+      fs.renameSync(file + '.tmp', file)
+    } catch (error) { console.error('Core session not saved', error.code) }
+  }
+  return { read, save }
+}
+module.exports = { migrate, createStore, createVault, languages, themes }

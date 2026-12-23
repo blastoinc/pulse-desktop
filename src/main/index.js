@@ -3,10 +3,11 @@ const { app, BrowserWindow, Menu, Notification, ipcMain, nativeTheme, shell, ses
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { partition, themePayload, syncHeaders, acceptLanguage } = require('./session')
-const { authFlows } = require('./auth')
+const { authFlows, parseAuthCallback } = require('./auth')
 const { downloads } = require('./downloads')
-const { preferences, origin, external, guard } = require('./security')
-const { createStore, languages, themes } = require('./store')
+const { preferences, origin, external, within, guard } = require('./security')
+const { loginPath, createRequest, ssoManager } = require('./sso')
+const { createStore, createVault, languages, themes } = require('./store')
 const { register, helpRoutes } = require('./deep-links')
 const { discover } = require('./api')
 const { notify, handoff } = require('./notifications')
@@ -27,11 +28,19 @@ let attempt = 0
 const config = () => store.get()
 const locale = () => i18n(config().language, systemLanguages(app))
 const open = link => external(link) ? shell.openExternal(external(link)) : Promise.reject(new Error('URL'))
-let isolated, lastLanguage
+let isolated, lastLanguage, sso
 const auth = authFlows(locale)
-const probe = base => discover(base, (url, options) => isolated.fetch(url, {
-  ...options, headers: { ...options.headers, 'Accept-Language': acceptLanguage(locale().language) }
-}))
+// Core sign-in is unavailable during setup and recovery.
+const ssoWorkspace = () => safe || !config().configured ? null : config().workspace
+async function probe(base) {
+  const token = base === ssoWorkspace() ? await sso.token() : null
+  return discover(base, (url, options) => isolated.fetch(url, {
+    ...options, headers: {
+      ...options.headers, 'Accept-Language': acceptLanguage(locale().language),
+      ...(token && { Authorization: 'Bearer ' + token })
+    }
+  }))
+}
 const timestamp = () => locale().format(Date.now())
 const isWorkspace = contents => contents && contents === win.webContents && !contents.isDestroyed() &&
   !safe && config().configured && contents.getURL().startsWith(config().workspace + '/')
@@ -66,7 +75,7 @@ function refresh() {
     syncTheme()
   }
   const actions = {
-    ...config(), status, visit, update, t,
+    ...config(), status, visit, update, t, sso: sso.enabled(), signIn, signOut,
     find: () => send('pulse:find', findLabels()),
     history(offset) {
       const history = win.webContents.navigationHistory
@@ -104,6 +113,43 @@ function visit(route) {
   load(config().workspace + route)
 }
 
+function ssoMessage(key) {
+  const { t } = locale()
+  visit()
+  electron.dialog.showMessageBox(win, { type: 'warning', message: t(key), buttons: [t('ok')] }).catch(() => {})
+}
+
+/** Signs in through the system browser, whose Core session all Blasto apps share, or else in this window. */
+async function signIn(transport) {
+  const source = ssoWorkspace()
+  const started = await sso.signIn(transport)
+  if (started !== false || source !== ssoWorkspace()) return Boolean(started)
+  if (!sso.enabled()) {
+    ssoMessage('ssoFailed')
+    return false
+  }
+  sso.forget()
+  visit(loginPath)
+  return true
+}
+
+async function signOut() {
+  const source = ssoWorkspace()
+  if (!source) return
+  // The first call drops the token at once, so the second ends a session made in this window.
+  const results = await Promise.all([sso.signOut(), isolated.fetch(source + '/api/auth/logout', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    redirect: 'error', credentials: 'include', signal: AbortSignal.timeout(10000)
+  }).then(response => response.ok, () => false)])
+  if (source !== ssoWorkspace()) return
+  visit('/')
+  if (results.includes(false)) ssoMessage('ssoSignOutFailed')
+}
+
+function receive(url) {
+  return Boolean(sso?.receive(parseAuthCallback(url))) || auth.receive(url)
+}
+
 function load(url) {
   const token = ++attempt
   win.loadURL(url).catch(error => {
@@ -134,6 +180,10 @@ function createWindow() {
   const contents = win.webContents
   win.on('page-title-updated', event => event.preventDefault())
   contents.on('did-navigate', auth.cancel)
+  contents.on('did-start-navigation', ({ url, isMainFrame, isSameDocument }) => {
+    // The web app opens this page after its own sign-out, so end the desktop session with it.
+    if (isMainFrame && !isSameDocument && sso.allows(url) && new URL(url).pathname === '/logout') sso.signOut()
+  })
   contents.on('did-finish-load', () => {
     if (isWorkspace(contents) && status !== 'online') {
       status = 'online'
@@ -144,11 +194,19 @@ function createWindow() {
     }
     syncLocale()
     syncTheme()
+    if (isWorkspace(contents)) sso.find().catch(() => {})
   })
   contents.on('context-menu', (_, params) => {
     Menu.buildFromTemplate(contextMenu(locale().t, params, contents, electron.clipboard)).popup({ window: win })
   })
-  guard(contents, () => config().workspace, page, url => open(url).catch(() => {}), load)
+  guard(contents, () => config().workspace, page, url => open(url).catch(() => {}), load, {
+    core: sso.allows,
+    signIn(url) {
+      if (!isWorkspace(contents) || !within(url, config().workspace) || new URL(url).pathname !== loginPath) return false
+      signIn()
+      return true
+    }
+  })
   contents.on('did-fail-load', (_, code, description, url, main) => {
     if (main && code !== -3 && url !== page && status === 'online') showShell('offline')
   })
@@ -181,6 +239,7 @@ async function connect(base, startup = false) {
     return state()
   }
   const changed = base !== config().workspace
+  if (changed) sso.forget()
   store.connect(base)
   safe = false
   if (changed) createWindow()
@@ -225,6 +284,7 @@ function bind() {
   })
   handle('desktop:reset', () => {
     if (!safe) return
+    sso.forget()
     store.reset()
     safe = false
     pending = checked = undefined
@@ -237,6 +297,8 @@ function bind() {
   })
   handle('pulse:vibe', idea => handoff(idea, config().vibe, open).catch(() => false))
   handle('pulse:oauth', mode => {
+    if (mode === 'core') return signIn('loopback')
+    if (mode === 'core-protocol') return signIn('protocol')
     const contents = win.webContents
     const frame = contents.mainFrame
     return auth.start(mode, data => {
@@ -259,7 +321,7 @@ function bind() {
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.setAppUserModelId('dev.blasto.pulse.desktop')
-  register(app, visit, auth.receive)
+  register(app, visit, receive)
   app.on('activate', () => {
     if (win && tray && lastLanguage !== locale().language) refresh()
     visit()
@@ -268,6 +330,7 @@ else {
     if (quitting) return
     quitting = true
     auth.cancel()
+    sso?.cancel()
     if (win && !win.isDestroyed()) store.save({ bounds: win.getNormalBounds() })
     store?.stable()
   }
@@ -279,7 +342,15 @@ else {
     isolated = session.fromPartition(partition)
     isolated.setPermissionRequestHandler((_, __, respond) => respond(false))
     isolated.setPermissionCheckHandler(() => false)
-    syncHeaders(isolated, () => config().workspace, () => lastLanguage || locale().language)
+    sso = ssoManager({
+      workspace: ssoWorkspace, settings: config, locale, open, request: createRequest(electron.net), changed: refresh,
+      vault: createVault(path.join(app.getPath('userData'), 'core-session'), electron.safeStorage),
+      done(ok) {
+        if (ok) visit('/')
+        else ssoMessage('ssoFailed')
+      }
+    })
+    syncHeaders(isolated, () => config().workspace, () => lastLanguage || locale().language, sso.token)
     downloads(isolated, electron, locale, isWorkspace)
     nativeTheme.on('updated', syncTheme)
     setTimeout(() => store.stable(), 30000).unref()

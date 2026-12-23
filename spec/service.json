@@ -15,7 +15,7 @@
     "probes": ["/api/capabilities", "/api/health", "/api/auth/me"],
     "features": ["pain_mining", "pulse_score", "stress_test", "planning_worksheets", "vibe_handoff", "markdown_export", "project_import", "project_sharing", "email_notifications", "offline_research", "willingness_to_pay", "incumbent_weakness", "workflow_bottlenecks", "regulatory_shifts", "clarifying_prompts"]
   },
-  "capabilities": ["native_menu", "tray", "research_launcher", "score_notifications", "vibe_handoff", "workspace_switching", "auto_update", "safe_mode", "native_downloads", "file_uploads", "spellcheck_context_menu", "locale_sync", "theme_sync", "oauth_callbacks", "find_in_page"],
+  "capabilities": ["native_menu", "tray", "research_launcher", "score_notifications", "vibe_handoff", "workspace_switching", "auto_update", "safe_mode", "native_downloads", "file_uploads", "spellcheck_context_menu", "locale_sync", "theme_sync", "oauth_callbacks", "find_in_page", "core_sso"],
   "protocol": "blasto-pulse://",
   "webParity": {
     "platform": "desktop",
@@ -25,6 +25,18 @@
     "session": ["cookies", "bearer"],
     "webEndpoints": ["/api/auth/setup", "/api/auth/register", "/api/auth/login", "/api/projects/import"],
     "authCallbacks": ["blasto-pulse://auth/callback", "http://127.0.0.1:<ephemeral>/auth/callback"],
+    "coreSSO": {
+      "discovery": {"status": ["/api/auth/me", "/api/auth/session"], "enabledField": "sso_enabled", "loginUrl": "/api/auth/sso/login", "openid": "/.well-known/openid-configuration", "issuer": "The exact HTTPS origin that the login URL redirects to, or coreOrigin"},
+      "settings": {"coreOrigin": null, "ssoClientId": "pulse-desktop"},
+      "client": {"type": "public", "app": "pulse", "grants": ["authorization_code", "refresh_token"], "pkce": "S256", "scope": "openid profile email offline_access", "redirectUris": ["http://127.0.0.1:*/auth/callback", "blasto-pulse://auth/callback"]},
+      "bridge": ["startOAuthFlow('core')", "startOAuthFlow('core-protocol')"],
+      "browser": "system",
+      "fallback": "Sign in inside the window when Core does not redirect back to the desktop client or the browser cannot open",
+      "windowRoutes": ["/authorize", "/api/auth/sso/*", "/logout"],
+      "tokens": {"storage": "Electron safeStorage, or memory without OS encryption", "sentTo": "workspace origin only", "exposedToWeb": false, "refresh": "single use, shared by concurrent requests"},
+      "signOut": {"endpoint": "end_session_endpoint", "idTokenHint": true, "scope": "all Blasto apps"},
+      "withoutCore": "Password and token sign-in are unchanged"
+    },
     "realtime": ["ws:", "wss:", "text/event-stream"],
     "downloads": ["will-download", "save_dialog", "progress", "reveal"],
     "contextMenu": ["cut", "copy", "paste", "pasteAndMatchStyle", "selectAll", "copyLink", "suggestions"],

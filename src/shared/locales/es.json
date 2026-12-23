@@ -81,5 +81,9 @@
   "complete": "Respuesta de inicio de sesión recibida. Puede volver a Pulse.",
   "authError": "Respuesta de inicio de sesión no válida.",
   "ok": "Aceptar",
-  "signIn": "Inicie sesión en el espacio de trabajo para acceder a sus proyectos."
+  "signIn": "Inicie sesión en el espacio de trabajo para acceder a sus proyectos.",
+  "ssoSignIn": "Iniciar sesión con Blasto Core",
+  "ssoSignOut": "Cerrar sesión en todas las aplicaciones de Blasto",
+  "ssoFailed": "No se completó el inicio de sesión con Blasto Core. Inténtelo de nuevo.",
+  "ssoSignOutFailed": "Pulse no pudo confirmar el cierre de sesión, por lo que algunas aplicaciones de Blasto podrían seguir con la sesión iniciada. Para terminar, cierre la sesión en Blasto Core."
 }
