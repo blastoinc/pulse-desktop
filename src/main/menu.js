@@ -17,14 +17,16 @@ function languageMenu({ t, language, change }) {
   })) }
 }
 function menu(Menu, actions) {
-  const { t, update } = actions
+  const { t, update, sso, signIn, signOut } = actions
   const roles = (...names) => names.map(role => ({ role, label: t(role) }))
   const mac = process.platform === 'darwin'
   const appItems = [...roles('about'), ...(update ? [{ label: t('update'), click: update }] : []),
     ...roles(...(mac ? ['hide','quit'] : ['quit']))]
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ label: t('appName'), submenu: appItems }] : []),
-    { label: t('file'), submenu: [...shortcuts(actions), languageMenu(actions), ...(mac ? [] : appItems)] },
+    { label: t('file'), submenu: [...shortcuts(actions),
+      ...(sso ? [{ label: t('ssoSignIn'), click: () => signIn() }, { label: t('ssoSignOut'), click: () => signOut() }] : []),
+      languageMenu(actions), ...(mac ? [] : appItems)] },
     { label: t('edit'), submenu: roles('undo','redo','cut','copy','paste','pasteAndMatchStyle','selectAll') },
     { label: t('view'), submenu: [
       { label: t('back'), accelerator: 'CmdOrCtrl+[', click: () => actions.history(-1) },

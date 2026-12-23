@@ -2,7 +2,9 @@
 
 Read spec/service.blastospec and spec/i18n.blastospec before editing. Preserve additive compatibility with blastoinc/pulse. Use Blasto, Blasto Inc, blastoinc and blasto.dev consistently.
 
-Keep CommonJS and Node 22 compatibility. Retain sandboxing, context isolation, web security and spellcheck with Node integration disabled. Restrict navigation to the current workspace origin and bundled shell. Validate external protocols, IPC sender frames and payloads. Keep the preload API narrow.
+Keep CommonJS and Node 22 compatibility. Retain sandboxing, context isolation, web security and spellcheck with Node integration disabled. Restrict navigation to the current workspace origin, the bundled shell and the Core sign-in and sign-out pages described below. Validate external protocols, IPC sender frames and payloads. Keep the preload API narrow.
+
+Keep shared Blasto Core sign-in in src/main/sso.js. Trust only the exact Core HTTPS origin found through the workspace or set as `coreOrigin`, and only its `/authorize`, `/api/auth/sso/*` and `/logout` pages. Use the system browser with PKCE S256 and `/auth/callback`. Keep tokens in the main process, encrypted at rest, and send them only to the workspace origin. Sign-out must end the Core session. Leave password and token sign-in unchanged for workspaces without Core.
 
 Maintain nonempty English and Spanish strings with matching keys and placeholders. Use Intl for localized dates and times.
 

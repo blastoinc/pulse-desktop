@@ -19,7 +19,7 @@ function parseAuthCallback(value, expected, base = callback) {
   return result
 }
 
-async function startLoopbackAuth({ state = newState(), locale = () => i18n('en'), onCallback, timeout = lifetime }) {
+async function startLoopbackAuth({ state = newState(), locale = () => i18n('en'), onCallback, timeout = lifetime, codeOnly = false }) {
   if (typeof state !== 'string' || !state || typeof onCallback !== 'function') throw new TypeError('callback')
   let redirectUri, timer, closed = false
   function close() {
@@ -31,8 +31,9 @@ async function startLoopbackAuth({ state = newState(), locale = () => i18n('en')
   }
   const server = http.createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
     const base = 'http://' + req.headers.host
-    const result = !closed && req.method === 'GET' && redirectUri === base + '/auth/callback' &&
+    const data = !closed && req.method === 'GET' && redirectUri === base + '/auth/callback' &&
       parseAuthCallback(base + req.url, state, redirectUri)
+    const result = data && (data.code || !codeOnly) ? data : undefined
     const { t, language } = locale()
     res.writeHead(result ? 200 : 400, {
       'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
@@ -91,4 +92,4 @@ function authFlows(locale) {
   return { start, receive, cancel }
 }
 
-module.exports = { parseAuthCallback, startLoopbackAuth, authFlows }
+module.exports = { callback, lifetime, parseAuthCallback, startLoopbackAuth, authFlows }

@@ -58,6 +58,18 @@ Automatic language checks preferred system languages, then the app locale, then 
 3. Return a code or token with the matching state. The listener accepts one valid callback within five minutes. Navigation, replacement and quit cancel the flow. Unsolicited links, including cold starts, cannot log users in.
 4. For a legacy provider that only sends `?token=…`, explicitly request `startOAuthFlow('token')`. This mode accepts a token without state. Validate the token and confirm the intended account before adopting it. Prefer a state-bound code flow.
 
+## Shared Blasto Core sign-in
+
+A workspace uses Blasto Core when `/api/auth/me` or `/api/auth/session` returns `sso_enabled: true` with `sso_login_url: "/api/auth/sso/login"`. Desktop reads the Core origin from the redirect of that URL and checks it against `/.well-known/openid-configuration`.
+
+- **Sign in with Blasto Core** in the File menu, the workspace's own sign-in link and `startOAuthFlow('core')` open Core in the system browser with Authorization Code and PKCE S256. Other Blasto apps share the Core session in that browser. `onAuthCallback` is not called. Desktop reloads the workspace when sign-in finishes.
+- Core returns to `http://127.0.0.1:<port>/auth/callback`. `startOAuthFlow('core-protocol')` uses `blasto-pulse://auth/callback` instead.
+- Desktop keeps the tokens in the main process, encrypted by the OS, and adds the access token as a Bearer header to workspace requests only. It renews the token when needed.
+- **Sign out of all Blasto apps** ends the Core session at `end_session_endpoint` with `id_token_hint`. Signing out in the web app does the same.
+- The window may show only `/authorize`, `/api/auth/sso/*` and `/logout` on that exact Core origin.
+
+Register a public client in Core with the ID `pulse-desktop`, the app `pulse` and the redirect URIs `http://127.0.0.1:*/auth/callback` and `blasto-pulse://auth/callback`. Without that client, sign-in opens inside the window and is not shared with other apps. To use another client or to fix the Core origin, set `ssoClientId` or `coreOrigin` in `settings.json` while the app is closed. Both return to their defaults when you connect to another workspace.
+
 ## Release verification
 
 Check against the deployed web revision in GitHub Actions. Exercise the seven paths, save and reopen a project, import and export a worksheet, and verify a locale change with a draft open. Confirm the provider accepts each registered redirect and the workspace consumes the events above. Desktop unit tests alone cannot establish server behavior.

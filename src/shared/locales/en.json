@@ -81,5 +81,9 @@
   "complete": "Sign-in response received. You can return to Pulse.",
   "authError": "Invalid sign-in response.",
   "ok": "OK",
-  "signIn": "Sign in from the workspace to access your projects."
+  "signIn": "Sign in from the workspace to access your projects.",
+  "ssoSignIn": "Sign in with Blasto Core",
+  "ssoSignOut": "Sign out of all Blasto apps",
+  "ssoFailed": "Blasto Core sign-in did not finish. Try again.",
+  "ssoSignOutFailed": "Pulse could not confirm the sign-out, so some Blasto apps may still be signed in. Sign out in Blasto Core to finish."
 }

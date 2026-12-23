@@ -14,7 +14,7 @@
     "event": "blasto:locale-change",
     "reload": false
   },
-  "surfaces": ["shell", "title", "menu", "tray", "updates", "notifications", "downloads", "contextMenu", "loopbackAuth", "find"],
+  "surfaces": ["shell", "title", "menu", "tray", "updates", "notifications", "downloads", "contextMenu", "loopbackAuth", "coreSignIn", "find"],
   "resources": "src/shared/locales/{language}.json",
   "helpMenu": ["help", "documentation", "helpAssistant"],
   "placeholders": "{{name}}",
