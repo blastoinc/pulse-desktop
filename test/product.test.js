@@ -1,5 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const { EventEmitter } = require('node:events')
 const { discover, features } = require('../src/main/api')
 const { notify, handoff } = require('../src/main/notifications')
@@ -17,7 +19,7 @@ test('discovery tolerates anonymous users and additive API changes', async () =>
     if (url.endsWith('me')) return { ok: false }
     return Response.json(url.endsWith('health') ? { ok: true } : { capabilities: [...features, 'future'] })
   })
-  const spec = require('../spec/service.json')
+  const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '../spec/service.blastospec'), 'utf8'))
   assert.deepEqual(paths, spec.api.probes)
   assert.deepEqual(result, { online: true, authenticated: false, features: spec.api.features })
   const offline = await discover('https://example.org', async () => { throw Error() })

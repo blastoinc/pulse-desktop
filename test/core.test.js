@@ -48,7 +48,7 @@ test('guards intercept redirects and deny popups', () => {
 
 test('protocol routes and OS delivery', () => {
   const prefix = 'blasto-pulse://'
-  for (const [key, target] of Object.entries(require('../spec/service.json').routes)) {
+  for (const [key, target] of Object.entries(JSON.parse(fs.readFileSync(path.join(__dirname, '../spec/service.blastospec'), 'utf8')).routes)) {
     assert.equal(route(prefix + key.replace('<id>', 'a-1')), target.replace('<id>', 'a-1'))
   }
   for (const bad of ['opportunity/','opportunity/a/b','opportunity/%2F','settings?to=evil','user@settings','stress-test/..','unknown']) {

@@ -117,7 +117,7 @@ The recommended public location is a Cloudflare R2 bucket served at `https://dow
 ### Set it up once
 
 1. In Cloudflare, create an R2 bucket for downloads. Under **Settings → Custom Domains**, connect `downloads.blasto.dev`. Leave the `r2.dev` address disabled.
-2. Point the updater at the public location. It currently reads this private repository, so **customer apps cannot update themselves**. In `electron-builder.yml`, replace the `publish` block with the one below. Update `autoUpdate` in `spec/service.json` and the matching contract test in the same change. Do this before the first public release, because installed apps keep the address they shipped with.
+2. Point the updater at the public location. It currently reads this private repository, so **customer apps cannot update themselves**. In `electron-builder.yml`, replace the `publish` block with the one below. Update `autoUpdate` in `spec/service.blastospec` and the matching contract test in the same change. Do this before the first public release, because installed apps keep the address they shipped with.
 
 ```yaml
 publish:

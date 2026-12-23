@@ -27,7 +27,7 @@ IDs accept up to 128 ASCII letters, digits, underscores or hyphens. The Vibe ori
 
 ## Development
 
-CommonJS sources live in src/main, src/preload, src/renderer and src/shared. See [service contract](spec/service.json), [localization contract](spec/i18n.json), [release guide](docs/DESKTOP_RELEASE.md) and [signing setup](docs/SIGNING.md). Settings are stored in settings.json under Electron userData. Schema v2 migrates v1 serverUrl and preserves recent workspaces.
+CommonJS sources live in src/main, src/preload, src/renderer and src/shared. See [service contract](spec/service.blastospec), [localization contract](spec/i18n.blastospec), [release guide](docs/DESKTOP_RELEASE.md) and [signing setup](docs/SIGNING.md). Settings are stored in settings.json under Electron userData. Schema v2 migrates v1 serverUrl and preserves recent workspaces.
 
 `npm start` runs from `src/`. Packages contain only the minified `dist-app/` bundle and runtime assets, and CI rejects any that include raw source or source maps.
 

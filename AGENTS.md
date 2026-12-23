@@ -1,6 +1,6 @@
 # Blasto Pulse Desktop contributor rules
 
-Read spec/service.json and spec/i18n.json before editing. Preserve additive compatibility with blastoinc/pulse. Use Blasto, Blasto Inc, blastoinc and blasto.dev consistently.
+Read spec/service.blastospec and spec/i18n.blastospec before editing. Preserve additive compatibility with blastoinc/pulse. Use Blasto, Blasto Inc, blastoinc and blasto.dev consistently.
 
 Keep CommonJS and Node 22 compatibility. Retain sandboxing, context isolation, web security and spellcheck with Node integration disabled. Restrict navigation to the current workspace origin, the bundled shell and the Core sign-in and sign-out pages described below. Validate external protocols, IPC sender frames and payloads. Keep the preload API narrow.
 
