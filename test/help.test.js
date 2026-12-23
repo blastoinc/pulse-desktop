@@ -7,7 +7,7 @@ const { EventEmitter } = require('node:events')
 const { menu } = require('../src/main/menu')
 const { route, register } = require('../src/main/deep-links')
 const { i18n } = require('../src/shared/i18n')
-const service = require('../spec/service.json')
+const service = JSON.parse(fs.readFileSync(path.join(__dirname, '../spec/service.blastospec'), 'utf8'))
 
 for (const [language, title, docs, assistant] of [
   ['en', 'Help', 'Documentation', 'Help Assistant'],
@@ -70,7 +70,7 @@ test('main-frame preload changes only the workspace hash and ignores unexpected 
 test('desktop sources and specs contain no external documentation links', () => {
   for (const dir of ['src', 'spec']) {
     for (const file of fs.readdirSync(dir, { recursive: true })) {
-      if (!/\.(js|json|html|css)$/.test(file)) continue
+      if (!/\.(js|json|blastospec|html|css)$/.test(file)) continue
       assert.doesNotMatch(fs.readFileSync(path.join(dir, file), 'utf8'), /blasto\.dev\/docs/i, file)
     }
   }
