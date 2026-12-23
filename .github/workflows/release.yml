@@ -103,6 +103,8 @@ jobs:
         env: *signing
       - name: Check update metadata
         run: node scripts/verify-updates.js
+      - name: Check that packages contain only compiled output
+        run: node scripts/verify-compiled.js --asar dist
       - name: Rehearse Windows signing with a temporary certificate
         if: github.event_name == 'pull_request' && runner.os == 'Windows'
         shell: pwsh

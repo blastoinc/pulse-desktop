@@ -15,8 +15,12 @@ const { menu, contextMenu } = require('./menu')
 const { createTray } = require('./tray')
 const { updates } = require('./updater')
 
-const asset = name => path.join(__dirname, '../../assets', name)
-const page = pathToFileURL(path.join(__dirname, '../renderer/shell.html')).href
+// Packages run dist-app/main.js. Development runs src/main/index.js.
+const compiled = path.basename(__dirname) === 'dist-app'
+const appRoot = path.join(__dirname, compiled ? '.' : '..')
+const asset = name => path.join(appRoot, '../assets', name)
+const page = pathToFileURL(path.join(appRoot, 'renderer/shell.html')).href
+const preload = path.join(appRoot, compiled ? 'preload.js' : 'preload/index.js')
 let win, store, tray, update, safe, quitting, pending, checked
 let status = 'offline'
 let attempt = 0
@@ -124,7 +128,7 @@ function createWindow() {
     ...(visible ? bounds : { width: 1180, height: 820 }),
     minWidth: 640, minHeight: 480, icon: asset('icon-256.png'),
     title: locale().t('appName'), backgroundColor: '#282725',
-    webPreferences: { ...preferences, session: isolated, preload: path.join(__dirname, '../preload/index.js') }
+    webPreferences: { ...preferences, session: isolated, preload }
   })
   previous?.destroy()
   const contents = win.webContents
