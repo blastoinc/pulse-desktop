@@ -191,7 +191,8 @@ test('header has a static collapsed state, searchable modal, wrapping selection 
   }
   const header = new Element(), body = new Element()
   const document = {
-    body, documentElement: {}, querySelector: tag => tag === 'header' ? header : new Element(),
+    body, documentElement: { setAttribute(key, value) { this[key] = String(value) } },
+    querySelector: tag => tag === 'header' ? header : new Element(),
     createElement: tag => new Element(tag),
     addEventListener(type, fn) { if (type === 'keydown') keydown = fn },
     removeEventListener() { keydown = undefined }
@@ -201,10 +202,11 @@ test('header has a static collapsed state, searchable modal, wrapping selection 
     restore() { restored = true }, async launch(id) { launched = id; return true }
   }
   vm.runInNewContext(fs.readFileSync('src/renderer/header.js', 'utf8'), { document, window: { pulseHeader } })
-  const render = rows => state({ apps: rows, strings: messages.en, language: 'en' })
+  const render = rows => state({ apps: rows, strings: messages.en, language: 'en', theme: { theme_preference: 'dark', source: 'dark' } })
   const key = key => keydown({ key, preventDefault() {} })
   for (const rows of [[], [row('pulse')]]) {
     render(rows)
+    assert.equal(document.documentElement['data-theme'], 'dark')
     assert.equal(header.children[0].tag, 'div')
     assert.equal(header.children[0].onclick, undefined)
     assert.equal(keydown, undefined)
