@@ -1,0 +1,58 @@
+:root {
+  --surface:#fffefa; --ink:#1f1e1d; --muted:#5b5c53; --line:#d9d9cf; --accent:#ad4828; --soft:#fff1e6;
+  --scrim:rgba(31,30,29,.40); --shadow:0 8px 24px #1f1e1d1f,0 2px 6px #1f1e1d14;
+  --left:16px;
+  font:14px/20px Inter,system-ui,-apple-system,sans-serif; color:var(--ink);
+}
+@media (max-width:767px) { :root { --left:12px } }
+@media (prefers-color-scheme:dark) {
+  :root {
+    --surface:#282725; --ink:#f7f6f2; --muted:#a9a79d; --line:#3a3936; --accent:#f29a75; --soft:#2e2521;
+    --scrim:rgba(0,0,0,.56); --shadow:0 8px 24px #0000007a,0 2px 6px #00000052;
+  }
+  img { box-shadow: 0 0 0 1px rgba(169, 167, 157, 0.70) }
+}
+* { box-sizing:border-box }
+body { margin:0 }
+header,.brand,button,label,footer { display:flex; align-items:center; gap:8px }
+header,label { height:48px; padding:0 var(--left); background:var(--surface); border-bottom:1px solid var(--line) }
+button,input { background:transparent; border:0; font:inherit; color:inherit }
+button { cursor:pointer; transition:background-color 120ms ease-out }
+button:hover { background:color-mix(in srgb,var(--ink) 6%,var(--surface)) }
+button:active { background:color-mix(in srgb,var(--ink) 10%,var(--surface)) }
+button:focus-visible,[aria-selected=true] { outline:2px solid var(--accent); outline-offset:-2px }
+.brand { height:32px; max-width:240px; border-radius:9999px; padding:0 10px 0 6px; border:1px solid transparent; font-weight:600; -webkit-app-region:no-drag }
+.brand:focus-visible { outline-offset:2px }
+img { display:block; width:20px; height:20px; flex:none; border-radius:21.875% }
+span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+i { width:14px; height:14px; color:var(--muted); position:relative; transition:transform 120ms }
+.brand i::after { content:""; position:absolute; top:2px; left:3px; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg) }
+.brand[aria-expanded=true] i { color:var(--accent); transform:rotate(180deg) }
+.brand[aria-expanded=true],section [aria-current],button[aria-selected=true] { background:var(--soft) }
+section,dialog { background:var(--surface); color:inherit; border:1px solid var(--line); box-shadow:var(--shadow); overflow:auto }
+section { position:fixed; top:46px; left:var(--left); width:240px; min-width:220px; max-width:280px; border-radius:10px; padding:6px; max-height:calc(100vh - 72px) }
+h2,footer,kbd,input::placeholder,[role=status] { color:var(--muted) }
+h2 { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; margin:0; padding:6px 10px 4px }
+#apps { display:grid; gap:2px }
+#apps button { height:40px; padding:0 10px; gap:10px; border-radius:6px; font-weight:500 }
+#apps [aria-current] { font-weight:600 }
+b { color:var(--accent); margin-left:auto; font-size:16px }
+footer { border-top:1px solid var(--line); padding:8px 10px 2px; margin-top:6px; justify-content:space-between; font-size:12px }
+kbd { font:11px ui-monospace,'SFMono-Regular',Consolas,monospace; border:1px solid var(--muted); border-radius:4px; padding:1px 5px }
+dialog { width:480px; max-width:calc(100vw - 32px); margin:max(48px,12vh) auto 0; padding:0; border-radius:16px }
+dialog::backdrop { background:var(--scrim) }
+dialog #apps { padding:6px }
+dialog #apps button { height:44px; padding:0 12px; gap:12px }
+label i { border:2px solid; border-radius:50%; margin-right:3px }
+label i::after { content:""; position:absolute; width:7px; height:2px; background:currentColor; top:11px; left:8px; transform:rotate(45deg) }
+input { outline:none; font-size:15px; flex:1 }
+dialog:focus-within { outline:2px solid var(--accent) }
+[role=status] { text-align:center; padding:16px }
+main { height:calc(100vh - 48px); padding:15vh 32px; text-align:center; background:var(--surface) }
+main button { display:inline-flex; padding:10px; color:var(--accent) }
+@media (prefers-reduced-motion:no-preference) {
+  section { animation:enter 120ms ease-out }
+  dialog { animation:enter 140ms ease-out }
+  @keyframes enter { from { opacity:0; transform:translateY(-4px) } }
+}
+@media (prefers-reduced-motion:reduce) { * { transition:none } }

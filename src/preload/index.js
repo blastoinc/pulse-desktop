@@ -64,6 +64,7 @@ if (process.isMainFrame) {
   })
 
   contextBridge.exposeInMainWorld('blastoDesktop', {
+    entitlementRevisionChanged: revision => ipcRenderer.invoke('pulse:revision', revision),
     platform: 'desktop',
     onLocaleChanged: listener => subscribe('pulse:locale', listener),
     onThemeChanged: listener => subscribe('pulse:theme', listener),

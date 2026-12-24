@@ -6,9 +6,12 @@ const path = require('node:path')
 const yaml = require('yaml')
 const { verify } = require('../scripts/verify-compiled')
 
-const bundle = Object.fromEntries(['main.js', 'preload.js', 'renderer/shell.html', 'renderer/shell.js', 'renderer/shell.css']
+const bundle = Object.fromEntries(['main.js', 'preload.js', 'renderer/shell.html', 'renderer/shell.js', 'renderer/shell.css',
+  'header-preload.js', 'renderer/header.html', 'renderer/header.js', 'renderer/header.css']
   .map(name => [`dist-app/${name}`, 'x']))
-const app = { ...bundle, 'package.json': '{"main":"dist-app/main.js"}', 'assets/icon.svg': '<svg/>' }
+const icons = Object.fromEntries(['command-center', 'core', 'vibe', 'pulse', 'bots', 'admin']
+  .map(id => [`assets/repo-icons/${id}.svg`, '<svg/>']))
+const app = { ...bundle, ...icons, 'package.json': '{"main":"dist-app/main.js"}', 'assets/icon.svg': '<svg/>' }
 
 function asar(files) {
   const tree = { files: {} }
@@ -53,7 +56,7 @@ test('packages with raw source, maps or missing entry points are rejected', t =>
   }
   assert.throws(() => check({ ...app, 'dist-app/main.js': '//# sourceMappingURL=main.js.map' }), /source map/)
   assert.throws(() => check({ ...app, 'package.json': '{"main":"src/main/index.js"}' }), /must start/)
-  for (const name of Object.keys(bundle)) assert.throws(() => check({ ...app, [name]: '' }), /missing or empty/, name)
+  for (const name of Object.keys({ ...bundle, ...icons })) assert.throws(() => check({ ...app, [name]: '' }), /missing or empty/, name)
 })
 
 test('the bundle directory is checked before packaging', t => {
