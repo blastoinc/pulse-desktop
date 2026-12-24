@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-module="pulse" data-theme="system">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title data-key="appName"></title>
+  <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="shell.css">
   <script defer src="shell.js"></script>
 </head>
@@ -23,9 +24,15 @@
       <label><span data-key="language"></span><select id="language">
         <option value="auto" data-key="auto"></option><option value="en" data-key="en"></option><option value="es" data-key="es"></option>
       </select></label>
-      <label><span data-key="theme"></span><select id="theme">
-        <option value="system" data-key="system"></option><option value="light" data-key="light"></option><option value="dark" data-key="dark"></option>
-      </select></label>
+      <fieldset>
+        <legend data-key="theme"></legend>
+        <div class="theme-control" role="radiogroup" aria-labelledby="theme-label">
+          <button type="button" role="radio" data-theme-value="system" data-key="system"></button>
+          <button type="button" role="radio" data-theme-value="light" data-key="light"></button>
+          <button type="button" role="radio" data-theme-value="dark" data-key="dark"></button>
+        </div>
+        <input id="theme" type="hidden" value="system">
+      </fieldset>
     </section>
     <small role="status"></small>
     <button type="submit" disabled></button>

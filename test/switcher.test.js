@@ -191,7 +191,8 @@ test('header has a static collapsed state, searchable modal, wrapping selection 
   }
   const header = new Element(), body = new Element()
   const document = {
-    body, documentElement: {}, querySelector: tag => tag === 'header' ? header : new Element(),
+    body, documentElement: { setAttribute(key, value) { this[key] = String(value) } },
+    querySelector: tag => tag === 'header' ? header : new Element(),
     createElement: tag => new Element(tag),
     addEventListener(type, fn) { if (type === 'keydown') keydown = fn },
     removeEventListener() { keydown = undefined }
@@ -201,10 +202,11 @@ test('header has a static collapsed state, searchable modal, wrapping selection 
     restore() { restored = true }, async launch(id) { launched = id; return true }
   }
   vm.runInNewContext(fs.readFileSync('src/renderer/header.js', 'utf8'), { document, window: { pulseHeader } })
-  const render = rows => state({ apps: rows, strings: messages.en, language: 'en' })
+  const render = rows => state({ apps: rows, strings: messages.en, language: 'en', theme: { theme_preference: 'dark', source: 'dark' } })
   const key = key => keydown({ key, preventDefault() {} })
   for (const rows of [[], [row('pulse')]]) {
     render(rows)
+    assert.equal(document.documentElement['data-theme'], 'dark')
     assert.equal(header.children[0].tag, 'div')
     assert.equal(header.children[0].onclick, undefined)
     assert.equal(keydown, undefined)
@@ -248,8 +250,11 @@ test('local header CSP, dimensions, branded assets, compiled packaging and local
   const read = path => fs.readFileSync(path, 'utf8')
   assert.match(read('src/renderer/header.html'), /img-src 'self'/)
   const css = read('src/renderer/header.css')
-  for (const value of ['height:48px', 'height:32px', 'width:240px', 'width:480px', 'width:20px', 'rgba(169, 167, 157, 0.70)']) assert.ok(css.includes(value))
-  assert.doesNotMatch(css, /#f44d18/i)
+  for (const value of ['height: 48px', 'height: 32px', 'width: 240px', 'width: 480px', 'width: 20px', 'var(--blasto-line-strong)']) assert.ok(css.includes(value))
+  assert.match(read('src/renderer/tokens.css'), /#F8F7FC/)
+  assert.match(read('src/renderer/tokens.css'), /#141318/)
+  assert.match(read('src/renderer/header.html'), /tokens\.css/)
+  assert.doesNotMatch(css, /#f44d18|#ad4828|#fffefa|#f7f6f2/i)
   for (const { id } of apps) assert.match(read('assets/repo-icons/' + id + '.svg'), /viewBox="0 0 512 512"/)
   assert.match(read('electron-builder.yml'), /assets\/\*\*\/\*/)
   const spec = JSON.parse(read('spec/i18n.blastospec'))

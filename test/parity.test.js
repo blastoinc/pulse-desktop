@@ -43,7 +43,7 @@ test('realtime resources do not expand navigation privileges', () => {
   assert.ok(workspaceResource(base + '/events', base))
   for (const source of ['system','light','dark']) {
     const dark = source !== 'light'
-    assert.deepEqual(themePayload({ themeSource: source, shouldUseDarkColors: dark }), { source, dark })
+    assert.deepEqual(themePayload({ themeSource: source, shouldUseDarkColors: dark }), { source, dark, theme_preference: source })
   }
 })
 

@@ -49,7 +49,9 @@ On a loaded workspace, the main process sends the hash to the preload over `puls
 
 All windows use `persist:blasto-pulse`. Persistent cookies and origin storage survive relaunch. Chromium cookie domain rules apply across workspaces in this shared profile. Older per-workspace profiles are left untouched. Users may need to sign in again.
 
-Automatic language checks preferred system languages, then the app locale, then English. Workspace requests carry `Accept-Language` set to `en-US,en;q=0.9` or `es-ES,es;q=0.9`. On load and changes the preload sets the document language and publishes `blasto:locale-change` with the language code in `detail`. Subscribe with `window.blastoDesktop.onLocaleChanged(language => …)` to translate an already rendered view without losing drafts. Theme uses `onThemeChanged` and `blasto:theme-change` with `{source, dark}`. All subscriptions return an unsubscribe function.
+Automatic language checks preferred system languages, then the app locale, then English. Workspace requests carry `Accept-Language` set to `en-US,en;q=0.9` or `es-ES,es;q=0.9`. On load and changes the preload sets the document language and publishes `blasto:locale-change` with the language code in `detail`. Subscribe with `window.blastoDesktop.onLocaleChanged(language => …)` to translate an already rendered view without losing drafts.
+
+Appearance uses `theme_preference`: `system` (default, follows the OS), `light` (Concept 06 Iridescent Horizon) or `dark` (Concept 03 Dusk Atelier). Desktop caches the choice in `settings.json` and applies it before the window opens. Theme uses `onThemeChanged` and `blasto:theme-change` with `{source, dark, theme_preference}`. When the workspace is signed in, desktop reads and writes `/api/profile/theme` so the Core profile stays the source of truth. All subscriptions return an unsubscribe function.
 
 ## OAuth and SSO
 

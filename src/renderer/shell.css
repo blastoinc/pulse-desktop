@@ -1,27 +1,90 @@
-:root {
-  color-scheme: light;
-  --bg:#f7f6f2; --surface:#fffefa; --accent:#ad4828; --ink:#282725; --line:#dedbd3;
+* { box-sizing: border-box }
+html, body { margin: 0; min-height: 100vh }
+body {
+  display: grid;
+  padding: 32px;
+  background: var(--blasto-canvas-gradient);
+  color: var(--blasto-ink);
+  font: 15px/1.5 var(--blasto-font-body);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg:#1f1e1d; --surface:#282725; --accent:#f29a75; --ink:#fffefa; --line:#504c46;
-  }
+main {
+  margin: auto;
+  width: min(100%, 500px);
+  background: var(--blasto-surface);
+  padding: 36px;
+  border: 1px solid var(--blasto-card-line);
+  border-radius: var(--blasto-radius-card);
+  box-shadow: var(--blasto-shadow-card);
 }
-* { box-sizing:border-box }
-body { margin:0; display:grid; min-height:100vh; padding:32px; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui }
-main { margin:auto; width:min(100%,500px); background:var(--surface); padding:36px; border:1px solid var(--line); border-radius:24px; box-shadow:0 14px 42px #2513040a }
-header { display:flex; align-items:center; gap:12px; font-weight:650 }
-h1 { margin:28px 0 8px; font-size:28px; line-height:1.2; letter-spacing:-.03em }
-p { margin:0 0 20px; opacity:.78 }
-aside { border-left:3px solid var(--accent); padding-left:16px; margin:20px 0 }
-form,label,section { display:grid; gap:16px }
-label { gap:6px; font-size:14px; font-weight:600 }
-section { grid-template-columns:1fr 1fr }
-input,select,button { font:inherit; font-weight:400; min-width:0; padding:11px; background:var(--bg); border:1px solid var(--line); border-radius:10px; color:inherit }
-:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
-button { background:var(--accent); color:var(--surface); cursor:pointer; font-weight:650; border:0 }
-button:hover { filter:brightness(1.08) }
-button:disabled { opacity:.6; cursor:progress }
-small { color:var(--accent) }
-small:empty { display:none }
+header { display: flex; align-items: center; gap: 12px; font-weight: 650; font-family: var(--blasto-font-display) }
+header img { border-radius: var(--blasto-radius-tile) }
+h1 {
+  margin: 28px 0 8px;
+  font: 700 28px/1.2 var(--blasto-font-display);
+  letter-spacing: -0.025em;
+}
+p { margin: 0 0 20px; color: var(--blasto-muted) }
+aside {
+  border-left: 3px solid var(--blasto-warning);
+  background: var(--blasto-warning-bg);
+  color: var(--blasto-warning-text);
+  padding: 12px 16px;
+  margin: 20px 0;
+  border-radius: 0 var(--blasto-radius-card) var(--blasto-radius-card) 0;
+}
+aside p { color: inherit; margin: 0 0 12px }
+form, label, section, fieldset { display: grid; gap: 16px }
+fieldset { border: 0; margin: 0; padding: 0 }
+legend { font-size: 14px; font-weight: 600; padding: 0 }
+label { gap: 6px; font-size: 14px; font-weight: 600 }
+section { grid-template-columns: 1fr 1fr }
+input, select, button { font: inherit; font-weight: 400; min-width: 0 }
+input, select {
+  padding: 11px 12px;
+  background: var(--blasto-bg-sunken);
+  border: 1px solid var(--blasto-line-strong);
+  border-radius: var(--blasto-radius-input);
+  color: inherit;
+}
+.theme-control {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: var(--blasto-bg-sunken);
+  border: 1px solid var(--blasto-line);
+  border-radius: var(--blasto-radius-pill);
+}
+.theme-control button {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--blasto-radius-pill);
+  background: transparent;
+  color: var(--blasto-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+.theme-control button[aria-checked="true"] {
+  background: var(--blasto-surface);
+  color: var(--blasto-ink);
+  box-shadow: var(--blasto-shadow-card);
+}
+:focus-visible { outline: 2px solid var(--blasto-focus); outline-offset: 2px }
+button[type="submit"], #reset {
+  background: var(--blasto-primary-fill);
+  color: var(--blasto-on-accent);
+  cursor: pointer;
+  font-weight: 650;
+  border: 0;
+  border-radius: var(--blasto-radius-md);
+  padding: 11px 16px;
+  box-shadow: var(--blasto-shadow-primary);
+}
+button[type="submit"]:hover, #reset:hover { background: var(--blasto-primary-fill-hover) }
+button:disabled { opacity: .6; cursor: progress }
+small { color: var(--blasto-muted) }
+small:empty { display: none }
+small[data-kind="success"] { color: var(--blasto-success-text) }
+small[data-kind="error"] { color: var(--blasto-danger-text) }
+small[data-kind="info"] { color: var(--blasto-info-text) }

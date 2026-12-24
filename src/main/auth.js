@@ -37,10 +37,20 @@ async function startLoopbackAuth({ state = newState(), locale = () => i18n('en')
     const { t, language } = locale()
     res.writeHead(result ? 200 : 400, {
       'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
-      'Content-Security-Policy': "default-src 'none'", 'Referrer-Policy': 'no-referrer', Connection: 'close'
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+      'Referrer-Policy': 'no-referrer', Connection: 'close'
     })
     const message = t(result ? 'complete' : 'authError')
-    res.end('<!doctype html><html lang="' + language + '"><title>' + t('appName') + '</title><p>' + message + '</p></html>')
+    const kind = result ? 'ok' : 'bad'
+    res.end('<!doctype html><html lang="' + language + '" data-module="pulse"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>' +
+      t('appName') + '</title><style>' +
+      ':root{color-scheme:light dark;--bg:#F8F7FC;--surface:#FFFFFF;--ink:#161529;--line:#E3E0F2;--ok:#E6FAF8;--ok-ink:#0B7D72;--bad:#FFEBEF;--bad-ink:#D11B43}' +
+      '@media (prefers-color-scheme:dark){:root{--bg:#141318;--surface:#1E1D24;--ink:#F6F5FA;--line:#2E2C3A;--ok:rgba(52,211,153,.15);--ok-ink:#34D399;--bad:rgba(251,113,133,.16);--bad-ink:#FB7185}}' +
+      'body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:15px/1.5 Geist,Inter,system-ui,sans-serif}' +
+      'main{width:min(100% - 32px,420px);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px}' +
+      'h1{margin:0 0 12px;font:700 22px/1.25 Outfit,"Inter Tight",system-ui,sans-serif;letter-spacing:-.025em}' +
+      'p{margin:0;padding:12px 14px;border-radius:16px;background:var(--' + kind + ');color:var(--' + kind + '-ink)}' +
+      '</style></head><body><main><h1>' + t('appName') + '</h1><p>' + message + '</p></main></body></html>')
     if (result) {
       close()
       onCallback(result)

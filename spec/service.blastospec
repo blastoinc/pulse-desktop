@@ -42,7 +42,7 @@
     "mapping": "docs/WEB_PARITY.md",
     "partition": "persist:blasto-pulse",
     "session": ["cookies", "bearer"],
-    "webEndpoints": ["/api/auth/setup", "/api/auth/register", "/api/auth/login", "/api/projects/import"],
+    "webEndpoints": ["/api/auth/setup", "/api/auth/register", "/api/auth/login", "/api/projects/import", "/api/profile/theme"],
     "authCallbacks": ["blasto-pulse://auth/callback", "http://127.0.0.1:<ephemeral>/auth/callback"],
     "coreSSO": {
       "discovery": {"status": ["/api/auth/me", "/api/auth/session"], "enabledField": "sso_enabled", "loginUrl": "/api/auth/sso/login", "openid": "/.well-known/openid-configuration", "issuer": "The exact HTTPS origin that the login URL redirects to, or coreOrigin"},
@@ -59,7 +59,19 @@
     "realtime": ["ws:", "wss:", "text/event-stream"],
     "downloads": ["will-download", "save_dialog", "progress", "reveal"],
     "contextMenu": ["cut", "copy", "paste", "pasteAndMatchStyle", "selectAll", "copyLink", "suggestions"],
-    "localeHeader": "Accept-Language"
+    "localeHeader": "Accept-Language",
+    "theme": {
+      "field": "theme_preference",
+      "values": ["system", "light", "dark"],
+      "default": "system",
+      "light": "06 Iridescent Horizon",
+      "dark": "03 Dusk Atelier",
+      "cache": "settings.json theme and theme_preference",
+      "control": "System, Light and Dark in desktop settings",
+      "nativeTheme": "themeSource follows theme_preference before the window opens",
+      "profile": ["GET /api/profile/theme", "PUT /api/profile/theme"],
+      "events": "onThemeChanged and blasto:theme-change with {source, dark, theme_preference}"
+    }
   },
   "routes": {
     "help/docs": "/#help/docs",
