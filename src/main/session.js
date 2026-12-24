@@ -1,7 +1,9 @@
 const { workspaceResource } = require('./security')
 const partition = 'persist:blasto-pulse'
 const acceptLanguage = language => language === 'es' ? 'es-ES,es;q=0.9' : 'en-US,en;q=0.9'
-const themePayload = theme => ({ source: theme.themeSource, dark: theme.shouldUseDarkColors })
+const themePayload = theme => ({
+  source: theme.themeSource, dark: theme.shouldUseDarkColors, theme_preference: theme.themeSource
+})
 
 // Pages of other sites, including Core, must not act with the Core token.
 function workspaceFrame({ resourceType, frame }, workspace) {

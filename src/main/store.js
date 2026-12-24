@@ -20,7 +20,8 @@ function migrate(data = {}) {
     ssoClientId: typeof data.ssoClientId === 'string' && /^[A-Za-z0-9][\w.-]{0,99}$/.test(data.ssoClientId)
       ? data.ssoClientId : clientId,
     language: languages.includes(data.language) ? data.language : 'auto',
-    theme: themes.includes(data.theme) ? data.theme : 'system',
+    theme: themes.includes(data.theme_preference) ? data.theme_preference : themes.includes(data.theme) ? data.theme : 'system',
+    theme_preference: themes.includes(data.theme_preference) ? data.theme_preference : themes.includes(data.theme) ? data.theme : 'system',
     bounds: valid ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null,
     configured: data.configured === true || Boolean(data.version === 1 && origin(data.serverUrl)),
     recent: [...new Set((Array.isArray(data.recent) ? data.recent : []).map(workspaceOrigin).filter(Boolean))].slice(0, 6),
@@ -38,7 +39,10 @@ function createStore(file) {
   }
   let state = migrate(raw)
   function save(patch, base = state) {
-    const next = migrate({ ...base, ...patch })
+    const merged = { ...base, ...patch }
+    if (themes.includes(patch?.theme_preference)) merged.theme = merged.theme_preference = patch.theme_preference
+    else if (themes.includes(patch?.theme)) merged.theme = merged.theme_preference = patch.theme
+    const next = migrate(merged)
     fs.writeFileSync(file + '.tmp', JSON.stringify(next), { mode: 0o600 })
     fs.renameSync(file + '.tmp', file)
     state = next

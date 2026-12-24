@@ -147,6 +147,7 @@ api.onState(state => {
   close()
   document.removeEventListener('keydown', keydown)
   document.documentElement.lang = state.language
+  document.documentElement.setAttribute('data-theme', state.theme?.theme_preference || state.theme?.source || 'system')
   strings = state.strings
   apps = state.apps
   mac = state.mac

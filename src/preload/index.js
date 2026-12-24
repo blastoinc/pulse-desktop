@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 /** @typedef {{id:string,title:string}} Idea
- * @typedef {{workspace:string,vibe:string,language:string,theme:string}} Preferences
+ * @typedef {{workspace:string,vibe:string,language:string,theme:string,theme_preference:string}} Preferences
  * Shell methods require the bundled page. Product methods require the active workspace.
  */
 if (process.isMainFrame) {
@@ -16,7 +16,16 @@ if (process.isMainFrame) {
     if (document.documentElement) document.documentElement.lang = language
     window.dispatchEvent(new CustomEvent('blasto:locale-change', { detail: language }))
   })
+  let appearance = { source: 'system', dark: false, theme_preference: 'system' }
+  function applyAppearance(theme) {
+    appearance = { ...appearance, ...theme }
+    if (location.protocol === 'file:' && document.documentElement) {
+      document.documentElement.setAttribute('data-theme', appearance.theme_preference || appearance.source || 'system')
+    }
+    paintFind()
+  }
   subscribe('pulse:theme', theme => {
+    applyAppearance(theme)
     window.dispatchEvent(new CustomEvent('blasto:theme-change', { detail: theme }))
   })
   subscribe('pulse:help', hash => {
@@ -26,6 +35,31 @@ if (process.isMainFrame) {
   })
 
   let findBar
+  function paintFind() {
+    if (!findBar) return
+    const dark = appearance.dark === true
+    const surface = dark ? '#262530' : '#FFFFFF'
+    const ink = dark ? '#F6F5FA' : '#161529'
+    const line = dark ? '#3F3C50' : '#CDC8E8'
+    const accent = dark ? '#FF785A' : '#7C3AED'
+    Object.assign(findBar.bar.style, {
+      position: 'fixed', top: '12px', right: '12px', zIndex: '2147483647', margin: '0',
+      display: 'flex', alignItems: 'center', gap: '8px', padding: '8px',
+      background: surface, color: ink, border: '1px solid ' + line,
+      borderRadius: '16px', boxShadow: dark ? '0 10px 20px rgba(0,0,0,.45)' : '0 8px 20px rgba(76,58,158,.10)'
+    })
+    Object.assign(findBar.input.style, {
+      minWidth: '220px', padding: '8px 10px', border: '1px solid ' + line,
+      borderRadius: '10px', background: dark ? '#1B1A22' : '#F0EEF9', color: ink, outline: 'none'
+    })
+    Object.assign(findBar.close.style, {
+      padding: '8px 12px', border: '0', borderRadius: '11px', cursor: 'pointer',
+      background: accent, color: dark ? '#141318' : '#FFFFFF', fontWeight: '650'
+    })
+    findBar.input.style.setProperty('caret-color', accent)
+    findBar.close.style.color = dark ? '#141318' : '#FFFFFF'
+    findBar.input.style.color = ink
+  }
   function localizeFind(labels) {
     if (!findBar) return
     findBar.input.placeholder = labels.find
@@ -41,8 +75,9 @@ if (process.isMainFrame) {
     const channel = location.protocol === 'file:' ? 'desktop:find' : 'pulse:search'
     input.type = 'search'
     input.maxLength = 512
-    findBar = { input, close }
+    findBar = { bar, input, close }
     localizeFind(labels)
+    paintFind()
     close.onclick = () => bar.close()
     bar.onclose = () => {
       ipcRenderer.invoke(channel, '')
@@ -56,9 +91,6 @@ if (process.isMainFrame) {
     }
     bar.append(input, close)
     document.body.append(bar)
-    bar.style.position = 'fixed'
-    bar.style.top = '0'
-    bar.style.zIndex = '2147483647'
     bar.show()
     input.focus()
   })

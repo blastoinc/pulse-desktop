@@ -3,6 +3,7 @@ const { app, BaseWindow, WebContentsView, Menu, Notification, ipcMain, nativeThe
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { partition, themePayload, syncHeaders, acceptLanguage } = require('./session')
+const { canvas, read: readProfileTheme, write: writeProfileTheme } = require('./theme')
 const { authFlows, parseAuthCallback } = require('./auth')
 const { downloads } = require('./downloads')
 const { preferences, workspaceOrigin, origin, external, within, guard } = require('./security')
@@ -33,7 +34,7 @@ let attempt = 0
 const config = () => store.get()
 const locale = () => i18n(config().language, systemLanguages(app))
 const open = link => external(link) ? shell.openExternal(external(link)) : Promise.reject(new Error('URL'))
-let isolated, lastLanguage, sso
+let isolated, lastLanguage, sso, themeTicket = 0
 const auth = authFlows(locale)
 // Core sign-in is unavailable during setup and recovery.
 const ssoWorkspace = () => safe || !config().configured ? null : config().workspace
@@ -83,8 +84,52 @@ function send(channel, payload) {
   if (contents.getURL() === page || isWorkspace(contents)) contents.send(channel, payload)
 }
 
+function appearance() {
+  return themePayload(nativeTheme)
+}
+
+function paintWindow() {
+  if (!win || win.isDestroyed()) return
+  win.setBackgroundColor(canvas(nativeTheme.shouldUseDarkColors))
+}
+
+function applyPreference(preference) {
+  store.save({ theme: preference, theme_preference: preference })
+  if (nativeTheme.themeSource !== preference) nativeTheme.themeSource = preference
+  paintWindow()
+  syncTheme()
+}
+
 function syncTheme() {
-  send('pulse:theme', themePayload(nativeTheme))
+  const payload = appearance()
+  send('pulse:theme', payload)
+  header?.update()
+}
+
+function workspaceRequest(url, options = {}) {
+  return isolated.fetch(url, {
+    credentials: 'include', redirect: 'error', cache: 'no-store', ...options,
+    headers: { Accept: 'application/json', ...options.headers }
+  })
+}
+
+async function pullProfileTheme() {
+  const base = ssoWorkspace()
+  if (!base) return
+  const ticket = ++themeTicket
+  const remote = await readProfileTheme(base, workspaceRequest)
+  if (ticket !== themeTicket || base !== ssoWorkspace() || !remote) return
+  if (remote.theme_preference !== config().theme) applyPreference(remote.theme_preference)
+}
+
+async function pushProfileTheme(preference) {
+  const base = ssoWorkspace()
+  if (!base) return { theme_preference: preference, synced: false }
+  const ticket = ++themeTicket
+  const remote = await writeProfileTheme(base, workspaceRequest, preference)
+  if (ticket !== themeTicket || base !== ssoWorkspace()) return remote
+  if (remote?.theme_preference && remote.theme_preference !== config().theme) applyPreference(remote.theme_preference)
+  return remote
 }
 
 function findLabels() {
@@ -105,6 +150,7 @@ function refresh() {
   if (language !== lastLanguage) syncLocale()
   if (nativeTheme.themeSource !== config().theme) {
     nativeTheme.themeSource = config().theme
+    paintWindow()
     syncTheme()
   }
   const actions = {
@@ -208,11 +254,11 @@ function createWindow() {
   win = new BaseWindow({
     ...(visible ? bounds : { width: 1180, height: 820 }),
     minWidth: 640, minHeight: 480, icon: asset('icon-256.png'),
-    title: locale().t('appName'), backgroundColor: '#282725'
+    title: locale().t('appName'), backgroundColor: canvas(nativeTheme.shouldUseDarkColors)
   })
   const workspace = new WebContentsView({ webPreferences: { ...preferences, session: isolated, preload } })
   const contents = workspaceContents = workspace.webContents
-  header = attachHeader(electron, win, workspace, headerPage, headerPreload, locale, switcher)
+  header = attachHeader(electron, win, workspace, headerPage, headerPreload, locale, switcher, appearance)
   previous?.destroy()
   win.on('focus', () => refreshApps('focus'))
   contents.on('did-navigate', auth.cancel)
@@ -237,6 +283,7 @@ function createWindow() {
     if (isWorkspace(contents)) {
       refreshApps()
       sso.find().catch(() => {})
+      pullProfileTheme().catch(() => {})
     }
     if (!switcher.state().suspended) contents.focus()
   })
@@ -300,8 +347,8 @@ async function connect(base, startup = false) {
 
 function state() {
   const { strings, language: lang, format } = locale()
-  const { workspace, vibe, language, theme, recent } = config()
-  return { workspace, vibe, language, theme, recent, strings, lang, status, safe,
+  const { workspace, vibe, language, theme, theme_preference, recent } = config()
+  return { workspace, vibe, language, theme, theme_preference, recent, strings, lang, status, safe,
     time: checked && format(checked) }
 }
 
@@ -344,15 +391,20 @@ function observeSession() {
     if (statusCode === 402 && within(url, ssoWorkspace())) switcher.suspend()
     done({})
   })
-  isolated.webRequest.onCompleted(({ url, statusCode, responseHeaders }) => {
+  isolated.webRequest.onCompleted(({ url, statusCode, responseHeaders, method }) => {
     if (!within(url, ssoWorkspace())) return
     const path = new URL(url).pathname
     if (statusCode === 402) return
     if (path === '/api/auth/logout' || (statusCode === 401 && path.startsWith('/api/'))) return switcher.clear()
     if (['/api/entitlements', '/api/app-switcher'].includes(path)) return
+    if (path === '/api/profile/theme' && method === 'PUT' && statusCode >= 200 && statusCode < 300) {
+      pullProfileTheme().catch(() => {})
+      return
+    }
     if (statusCode >= 200 && statusCode < 300 && /^\/api\/auth\/(login|register|setup|sso\/callback)$/.test(path)) {
       switcher.clear()
       refreshApps()
+      pullProfileTheme().catch(() => {})
     } else if (path === '/api/entitlements/sync') refreshApps()
     else {
       const revision = Object.entries(responseHeaders || {}).find(([name]) => name.toLowerCase() === 'x-entitlements-revision')
@@ -371,11 +423,15 @@ function bind() {
     if (Number.isSafeInteger(revision) && revision >= 0) return refreshApps(revision)
   })
   handle('desktop:state', state)
-  handle('desktop:save', payload => {
-    const { theme, language } = payload || {}
-    if (themes.includes(theme) && languages.includes(language)) store.save({ theme, language })
+  handle('desktop:save', async payload => {
+    const { theme, theme_preference, language } = payload || {}
+    const preference = themes.includes(theme_preference) ? theme_preference : theme
+    if (languages.includes(language)) store.save({ language })
+    if (themes.includes(preference)) applyPreference(preference)
     refresh()
-    return state()
+    if (!themes.includes(preference)) return state()
+    const remote = await pushProfileTheme(preference)
+    return { ...state(), themeStatus: remote?.error ? 'error' : 'saved' }
   })
   handle('desktop:connect', payload => {
     if (switcher.state().suspended) return state()
@@ -442,6 +498,7 @@ else {
   electron.autoUpdater?.on('before-quit-for-update', prepareQuit)
   app.whenReady().then(() => {
     store = createStore(path.join(app.getPath('userData'), 'settings.json'))
+    nativeTheme.themeSource = config().theme
     safe = store.start()
     isolated = session.fromPartition(partition)
     isolated.setPermissionRequestHandler((_, __, respond) => respond(false))
@@ -460,7 +517,7 @@ else {
     observeSession()
     electron.powerMonitor.on('resume', () => refreshApps('focus'))
     downloads(isolated, electron, locale, isWorkspace)
-    nativeTheme.on('updated', syncTheme)
+    nativeTheme.on('updated', () => { paintWindow(); syncTheme() })
     setTimeout(() => store.stable(), 30000).unref()
     createWindow()
     bind()
