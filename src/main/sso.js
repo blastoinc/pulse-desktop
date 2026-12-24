@@ -108,7 +108,7 @@ async function exchange(request, grant, fields) {
 }
 
 // workspace returns null while the app must not use it.
-function ssoManager({ workspace, settings, locale, request, open, vault, changed, done }) {
+function ssoManager({ workspace, settings, locale, request, open, vault, changed, done, accountChanged = () => {} }) {
   let found, flow, refreshing
   let session = vault.read()
   if (!['workspace', 'issuer', 'clientId', 'tokenUrl', 'sub', 'access', 'idToken'].every(key => text(session?.[key])) ||
@@ -119,6 +119,7 @@ function ssoManager({ workspace, settings, locale, request, open, vault, changed
   const current = () => session && session.workspace === workspace() && known()?.core !== null ? session : null
 
   function save(next) {
+    if (session?.sub !== next?.sub) accountChanged()
     session = next
     vault.save(next)
   }

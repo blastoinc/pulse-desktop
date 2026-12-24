@@ -15,7 +15,26 @@
     "probes": ["/api/capabilities", "/api/health", "/api/auth/me"],
     "features": ["pain_mining", "pulse_score", "stress_test", "planning_worksheets", "vibe_handoff", "markdown_export", "project_import", "project_sharing", "email_notifications", "offline_research", "willingness_to_pay", "incumbent_weakness", "workflow_bottlenecks", "regulatory_shifts", "clarifying_prompts"]
   },
-  "capabilities": ["native_menu", "tray", "research_launcher", "score_notifications", "vibe_handoff", "workspace_switching", "auto_update", "safe_mode", "native_downloads", "file_uploads", "spellcheck_context_menu", "locale_sync", "theme_sync", "oauth_callbacks", "find_in_page", "core_sso"],
+  "capabilities": ["native_menu", "tray", "research_launcher", "score_notifications", "vibe_handoff", "workspace_switching", "auto_update", "safe_mode", "native_downloads", "file_uploads", "spellcheck_context_menu", "locale_sync", "theme_sync", "oauth_callbacks", "find_in_page", "core_sso", "cross_app_switcher"],
+  "appSwitcher": {
+    "contract": "blastoinc/branding/contracts/app-switcher-v1.json",
+    "api_version": "1",
+    "current_app": "pulse",
+    "displayName": "Blasto Pulse",
+    "authenticatedGet": ["/api/entitlements", "/api/app-switcher"],
+    "payload": {"switcher": ["current_app", "revision", "entitled_apps"], "row": ["id", "name", "icon_key", "web_url", "uri_scheme", "sso_handoff"]},
+    "order": "Preserve server order and display entitled rows only. No model calls.",
+    "cache": "Main process memory for the active origin and account. Invalidate on workspace, Pulse cookie or Core subject change and /api/auth/logout requests. Retain on transient errors only.",
+    "refresh": ["workspace load", "authentication", "focus or resume after 60 seconds", "/api/entitlements/sync", "X-Entitlements-Revision", "blastoDesktop.entitlementRevisionChanged(revision)"],
+    "suspension": "HTTP 402 LICENSE_SUSPENDED clears rows and blocks launches and incoming switches. Show renewal until a valid payload returns.",
+    "incoming": "blasto-pulse://open?origin=<encoded origin> via open-url, second-instance or argv",
+    "origins": "HTTPS only except HTTP localhost or 127.0.0.1 with BLASTO_LOCAL_MODE=true. Core always requires HTTPS.",
+    "launch": "Resolve by entitled id in main, probe native scheme through Electron or xdg-mime and send only encoded origin. Fall back to system browser.",
+    "ui": {"header":48,"pill":32,"icon":20,"popover":240,"dialog":480,"shortcut":"CmdOrCtrl+K","collapse":"Static brand only at zero or one entitled app"},
+    "icons": ["assets/repo-icons/command-center.svg","assets/repo-icons/core.svg","assets/repo-icons/vibe.svg","assets/repo-icons/pulse.svg","assets/repo-icons/bots.svg","assets/repo-icons/admin.svg"],
+    "implementation": ["src/main/switcher.js", "src/main/header.js", "src/main/index.js", "src/main/security.js", "src/main/store.js", "src/main/api.js", "src/main/sso.js", "src/main/deep-links.js", "src/preload/index.js", "src/preload/header.js", "src/renderer/header.html", "src/renderer/header.js", "src/renderer/header.css"],
+    "checks": ["test/switcher.test.js", "test/compiled.test.js", "scripts/bundle-app.js", "scripts/verify-compiled.js"]
+  },
   "protocol": "blasto-pulse://",
   "webParity": {
     "platform": "desktop",

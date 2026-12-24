@@ -1,4 +1,4 @@
-const { parse } = require('./security')
+const { parse, switchOrigin } = require('./security')
 const helpRoutes = { docs: '/#help/docs', assistant: '/#help/assistant' }
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id)
 
@@ -18,9 +18,18 @@ function route(value) {
   if (url.host === 'stress-test') return '/stress-test/' + id
 }
 
-function register(app, visit, receive = () => false) {
+function incoming(value) {
+  if (typeof value !== 'string' || value.length > 8192 || !value.startsWith('blasto-pulse://open?')) return
+  const url = parse(value)
+  if (!url || url.hash || url.searchParams.getAll('origin').length !== 1) return
+  return switchOrigin(url.searchParams.get('origin'))
+}
+
+function register(app, visit, receive = () => false, bindOrigin = () => {}) {
   function dispatch(args, restore = false) {
     for (const value of args) {
+      const base = incoming(value)
+      if (base) return bindOrigin(base)
       if (receive(value)) return visit()
       const target = route(value)
       if (target) return visit(target)
@@ -35,4 +44,4 @@ function register(app, visit, receive = () => false) {
   dispatch(process.argv)
   app.setAsDefaultProtocolClient('blasto-pulse')
 }
-module.exports = { validId, route, register, helpRoutes }
+module.exports = { incoming, validId, route, register, helpRoutes }

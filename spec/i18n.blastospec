@@ -14,13 +14,15 @@
     "event": "blasto:locale-change",
     "reload": false
   },
-  "surfaces": ["shell", "title", "menu", "tray", "updates", "notifications", "downloads", "contextMenu", "loopbackAuth", "coreSignIn", "find"],
+  "surfaces": ["shell", "title", "menu", "tray", "updates", "notifications", "downloads", "contextMenu", "loopbackAuth", "coreSignIn", "find", "appSwitcher", "licenseRenewal"],
+  "appSwitcher": ["switcher_aria_label","switcher_menu_label","switcher_sheet_title","switcher_current_badge","switcher_search_placeholder","switcher_no_results","switcher_shortcut_hint","switcher_loading","switcher_error","switcher_retry","switcher_opening_web","switcher_close"],
+  "licenseRenewal": ["billingTitle", "billingBody", "billingRenew"],
   "resources": "src/shared/locales/{language}.json",
   "helpMenu": ["help", "documentation", "helpAssistant"],
   "placeholders": "{{name}}",
   "keyParity": true,
   "placeholderParity": true,
-  "spanishStyle": "Use formal usted in neutral Latin American Spanish. Reserve em dashes for empty-value symbols.",
+  "spanishStyle": "Use formal usted in neutral Latin American Spanish. Do not use em dashes.",
   "allowEmpty": false,
   "dateTime": "Intl.DateTimeFormat"
 }

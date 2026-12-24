@@ -1,7 +1,9 @@
 const { closeSync, openSync, readFileSync, readSync, readdirSync, statSync } = require('node:fs')
 const { basename, join, relative, sep } = require('node:path')
 
-const compiled = ['main.js', 'preload.js', 'renderer/shell.html', 'renderer/shell.js', 'renderer/shell.css'].map(name => `dist-app/${name}`)
+const compiled = ['main.js', 'preload.js', 'renderer/shell.html', 'renderer/shell.js', 'renderer/shell.css',
+  'header-preload.js', 'renderer/header.html', 'renderer/header.js', 'renderer/header.css'].map(name => `dist-app/${name}`)
+const icons = ['command-center', 'core', 'vibe', 'pulse', 'bots', 'admin'].map(id => `assets/repo-icons/${id}.svg`)
 const shipped = /^(?:(?:dist-app|assets)\/|package\.json$|LICENSE(?:\.\w+)?$)/
 const raw = /(?:^|\/)(?:src|tests?|spec|scripts|node_modules)\/|\.(?:[cm]?tsx?|jsx|py|map)$/i
 
@@ -48,7 +50,7 @@ function inspect(files, packaged) {
     if (!shipped.test(name) || raw.test(name)) problems.push(`${name} must not ship`)
     if (data.includes('sourceMappingURL')) problems.push(`${name} refers to a source map`)
   }
-  for (const name of compiled) if (!contents.get(name)?.length) problems.push(`${name} is missing or empty`)
+  for (const name of packaged ? [...compiled, ...icons] : compiled) if (!contents.get(name)?.length) problems.push(`${name} is missing or empty`)
   if (packaged && JSON.parse(contents.get('package.json') || '{}').main !== compiled[0]) {
     problems.push(`package.json must start ${compiled[0]}`)
   }

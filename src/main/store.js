@@ -1,5 +1,5 @@
 const fs = require('node:fs')
-const { origin } = require('./security')
+const { origin, workspaceOrigin } = require('./security')
 const home = 'https://pulse.blasto.dev'
 const vibe = 'https://vibe.blasto.dev'
 const clientId = 'pulse-desktop'
@@ -9,7 +9,7 @@ const themes = ['system', 'light', 'dark']
 function migrate(data = {}) {
   if (!data || typeof data !== 'object') data = {}
   if (data.version > 2) throw new Error('Unsupported settings version')
-  const workspace = origin(data.workspace) || (data.version < 2 && origin(data.serverUrl)) || home
+  const workspace = workspaceOrigin(data.workspace) || (data.version < 2 && origin(data.serverUrl)) || home
   const bounds = data.bounds
   const valid = bounds && ['x','y','width','height'].every(k => Number.isSafeInteger(bounds[k])) &&
     bounds.width >= 640 && bounds.height >= 480 && bounds.width <= 20000 && bounds.height <= 20000
@@ -23,7 +23,7 @@ function migrate(data = {}) {
     theme: themes.includes(data.theme) ? data.theme : 'system',
     bounds: valid ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null,
     configured: data.configured === true || Boolean(data.version === 1 && origin(data.serverUrl)),
-    recent: [...new Set((Array.isArray(data.recent) ? data.recent : []).map(origin).filter(Boolean))].slice(0, 6),
+    recent: [...new Set((Array.isArray(data.recent) ? data.recent : []).map(workspaceOrigin).filter(Boolean))].slice(0, 6),
     started: Number.isFinite(data.started) ? data.started : null,
     crashes: Number.isInteger(data.crashes) && data.crashes > 0 ? data.crashes : 0
   }
@@ -53,7 +53,7 @@ function createStore(file) {
     },
     stable: () => save({ started: null, crashes: 0 }),
     connect(workspace) {
-      if (!origin(workspace)) throw new TypeError('workspace')
+      if (!workspaceOrigin(workspace)) throw new TypeError('workspace')
       const other = workspace !== state.workspace && { coreOrigin: null, ssoClientId: null }
       save({ workspace, configured: true, ...other, recent: [workspace, ...state.recent] })
     }

@@ -85,5 +85,20 @@
   "ssoSignIn": "Sign in with Blasto Core",
   "ssoSignOut": "Sign out of all Blasto apps",
   "ssoFailed": "Blasto Core sign-in did not finish. Try again.",
-  "ssoSignOutFailed": "Pulse could not confirm the sign-out, so some Blasto apps may still be signed in. Sign out in Blasto Core to finish."
+  "ssoSignOutFailed": "Pulse could not confirm the sign-out, so some Blasto apps may still be signed in. Sign out in Blasto Core to finish.",
+  "switcher_aria_label": "Switch Blasto app",
+  "switcher_menu_label": "Your Blasto apps",
+  "switcher_sheet_title": "Switch app",
+  "switcher_current_badge": "Current app",
+  "switcher_search_placeholder": "Jump to an app...",
+  "switcher_no_results": "No matching apps",
+  "switcher_shortcut_hint": "Quick jump",
+  "switcher_loading": "Loading apps...",
+  "switcher_error": "Unable to load apps. Please try again.",
+  "switcher_retry": "Retry",
+  "switcher_opening_web": "Opening in browser...",
+  "switcher_close": "Close app switcher",
+  "billingTitle": "License suspended",
+  "billingBody": "Renew your workspace license to continue.",
+  "billingRenew": "Renew license"
 }

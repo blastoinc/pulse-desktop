@@ -85,5 +85,20 @@
   "ssoSignIn": "Iniciar sesión con Blasto Core",
   "ssoSignOut": "Cerrar sesión en todas las aplicaciones de Blasto",
   "ssoFailed": "No se completó el inicio de sesión con Blasto Core. Inténtelo de nuevo.",
-  "ssoSignOutFailed": "Pulse no pudo confirmar el cierre de sesión, por lo que algunas aplicaciones de Blasto podrían seguir con la sesión iniciada. Para terminar, cierre la sesión en Blasto Core."
+  "ssoSignOutFailed": "Pulse no pudo confirmar el cierre de sesión, por lo que algunas aplicaciones de Blasto podrían seguir con la sesión iniciada. Para terminar, cierre la sesión en Blasto Core.",
+  "switcher_aria_label": "Cambiar de aplicación de Blasto",
+  "switcher_menu_label": "Sus aplicaciones de Blasto",
+  "switcher_sheet_title": "Cambiar de aplicación",
+  "switcher_current_badge": "Aplicación actual",
+  "switcher_search_placeholder": "Ir a una aplicación...",
+  "switcher_no_results": "No hay aplicaciones coincidentes",
+  "switcher_shortcut_hint": "Acceso rápido",
+  "switcher_loading": "Cargando aplicaciones...",
+  "switcher_error": "No se pudieron cargar las aplicaciones. Inténtelo de nuevo.",
+  "switcher_retry": "Reintentar",
+  "switcher_opening_web": "Abriendo en el navegador...",
+  "switcher_close": "Cerrar selector de aplicaciones",
+  "billingTitle": "Licencia suspendida",
+  "billingBody": "Renueve la licencia de su espacio de trabajo para continuar.",
+  "billingRenew": "Renovar licencia"
 }
