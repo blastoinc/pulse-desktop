@@ -1,0 +1,48 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-shell",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Show the bundled connection and settings page so a person can confirm an HTTPS workspace, choose language and theme, retry a failed probe, or reset desktop preferences in recovery.",
+  "runtime": ["Bundled renderer src/renderer/shell.html, shell.js and shell.css"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the shell usable in English and Spanish."]
+  },
+  "invariants": [
+    { "id": "csp", "rule": "Serve the shell with default-src none, self scripts and styles, and no form actions.", "severity": "must" },
+    { "id": "fields", "rule": "Collect workspace URL, Vibe URL, language and theme. Offer recent workspace origins.", "severity": "must" },
+    { "id": "https", "rule": "Reject a workspace or Vibe value that is not an HTTPS origin.", "severity": "must" },
+    { "id": "status", "rule": "Show welcome, checking, online, offline or safe-mode copy from the localized catalog.", "severity": "must" },
+    { "id": "recovery", "rule": "Show Reset desktop preferences only in recovery mode.", "severity": "must" },
+    { "id": "live", "rule": "Re-render when the locale changes without discarding the form.", "severity": "should" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.shell",
+      "api_version": "1",
+      "capabilities": ["workspace_switching", "safe_mode"],
+      "envelope": {
+        "success_fields": ["ok"],
+        "error_fields": ["error"],
+        "content_type": "text/html"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/shell",
+          "auth": "none",
+          "notes": "Loaded from the bundled shell.html file URL.",
+          "response_fields": {
+            "workspace": { "type": "string" }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

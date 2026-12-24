@@ -1,0 +1,50 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-menu",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Build the native application menu, tray, Help actions, language radios, spelling context menu and find shortcut for the current locale.",
+  "runtime": ["Electron main process modules src/main/menu.js and src/main/tray.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep Help accelerators F1 and CmdOrCtrl+Shift+H.", "Keep workspace shortcuts."]
+  },
+  "invariants": [
+    { "id": "help", "rule": "Help Documentation opens /#help/docs. Help Assistant opens /#help/assistant. Both stay inside the workspace.", "severity": "must" },
+    { "id": "shortcuts", "rule": "CmdOrCtrl+Shift+R opens new research. CmdOrCtrl+1 through 6 open dashboard, opportunities, stress-test, worksheets, shared and workspace settings. CmdOrCtrl+, opens desktop settings.", "severity": "must" },
+    { "id": "sso-menu", "rule": "Show Core sign-in and sign-out in File only when the workspace uses Core.", "severity": "must" },
+    { "id": "view", "rule": "Provide back, forward, reload, force reload, find, zoom and full screen.", "severity": "must" },
+    { "id": "context", "rule": "Offer cut, copy, paste, paste and match style, select all, copy link, and up to six spelling suggestions.", "severity": "must" },
+    { "id": "tray", "rule": "Tray click restores the window. The tray menu repeats workspace shortcuts, language choices and Quit.", "severity": "must" },
+    { "id": "close", "rule": "Closing the window hides it. Quit exits the app.", "severity": "must" },
+    { "id": "history", "rule": "Back and forward stay on the shell page or the current workspace origin.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.menu",
+      "api_version": "1",
+      "capabilities": ["native_menu", "tray", "spellcheck_context_menu", "find_in_page"],
+      "envelope": {
+        "success_fields": ["ok"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/menu/help",
+          "auth": "none",
+          "response_fields": {
+            "documentation": { "type": "string" },
+            "helpAssistant": { "type": "string" }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

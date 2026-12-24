@@ -1,0 +1,50 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-links",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Register the blasto-pulse protocol and map a small set of deep links onto workspace routes, including Help hashes and opportunity or stress-test IDs.",
+  "runtime": ["Electron main process module src/main/deep-links.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep existing protocol hosts and paths.", "Reject unknown links."]
+  },
+  "invariants": [
+    { "id": "scheme", "rule": "Register blasto-pulse as the default protocol client.", "severity": "must" },
+    { "id": "help", "rule": "Map blasto-pulse://help/docs to /#help/docs and blasto-pulse://help/assistant to /#help/assistant.", "severity": "must" },
+    { "id": "routes", "rule": "Map dashboard, opportunities, stress-test, worksheets, shared, settings and research/new onto the matching workspace paths.", "severity": "must" },
+    { "id": "ids", "rule": "Accept opportunity and stress-test IDs of 1 to 128 ASCII letters, digits, underscores or hyphens.", "severity": "must" },
+    { "id": "reject", "rule": "Reject query strings, hashes, credentials, parent segments, extra path parts and unknown hosts.", "severity": "must" },
+    { "id": "delivery", "rule": "Handle open-url, second-instance argv and startup argv. Prefer an auth callback when one is pending.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.links",
+      "api_version": "1",
+      "capabilities": ["research_launcher"],
+      "envelope": {
+        "success_fields": ["path"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/links/route",
+          "auth": "none",
+          "request_fields": {
+            "url": { "type": "string", "required": true }
+          },
+          "response_fields": {
+            "path": { "type": "string" }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

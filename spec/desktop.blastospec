@@ -1,0 +1,220 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Run Blasto Pulse as a sandboxed Electron client on macOS, Windows and Linux. Load one trusted HTTPS workspace, keep Core tokens in the main process, and expose a narrow preload bridge.",
+  "runtime": [
+    "Electron desktop app for macOS, Windows and Linux",
+    "Node 22 CommonJS main process with context isolation, sandbox and web security",
+    "Packaged entry dist-app/main.js built by scripts/bundle-app.js"
+  ],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Ignore unknown Pulse fields and features.",
+      "Treat a missing capability as unavailable.",
+      "Allow an anonymous session to connect.",
+      "Keep window.blastoDesktop methods additive."
+    ]
+  },
+  "invariants": [
+    { "id": "sandbox", "rule": "Keep sandboxing, context isolation, web security and spellcheck on, with Node integration and webview tags off.", "severity": "must" },
+    { "id": "navigation", "rule": "Navigate only to the current workspace origin, the bundled shell, and the trusted Core sign-in and sign-out pages.", "severity": "must" },
+    { "id": "tokens", "rule": "Keep Core tokens in the main process, encrypt them at rest, and send them only to the workspace origin.", "severity": "must" },
+    { "id": "help", "rule": "Open Help documentation and the Help Assistant inside the active workspace at #help/docs and #help/assistant.", "severity": "must" },
+    { "id": "compiled", "rule": "Ship only the minified dist-app bundle, assets, package.json and LICENSE.", "severity": "must" },
+    { "id": "single-instance", "rule": "Allow one running instance. A second launch restores the window and may deliver a protocol URL.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.bridge",
+      "api_version": "1",
+      "capabilities": [
+        "native_menu",
+        "tray",
+        "research_launcher",
+        "score_notifications",
+        "vibe_handoff",
+        "workspace_switching",
+        "auto_update",
+        "safe_mode",
+        "native_downloads",
+        "file_uploads",
+        "spellcheck_context_menu",
+        "locale_sync",
+        "theme_sync",
+        "oauth_callbacks",
+        "find_in_page",
+        "core_sso"
+      ],
+      "envelope": {
+        "success_fields": ["ok"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "discovery_endpoint": "/pulse/discover",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/desktop/state",
+          "auth": "none",
+          "notes": "Bundled shell only. Returns workspace, vibe, language, theme, recent, strings, status and safe-mode flags.",
+          "response_fields": {
+            "workspace": { "type": "string" },
+            "vibe": { "type": "string" },
+            "language": { "type": "string" },
+            "theme": { "type": "string" },
+            "status": { "type": "string" },
+            "safe": { "type": "boolean" }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/desktop/save",
+          "auth": "none",
+          "request_fields": {
+            "theme": { "type": "string", "required": true },
+            "language": { "type": "string", "required": true }
+          },
+          "response_fields": {
+            "theme": { "type": "string" },
+            "language": { "type": "string" }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/desktop/connect",
+          "auth": "none",
+          "request_fields": {
+            "workspace": { "type": "string", "required": true },
+            "vibe": { "type": "string", "required": true }
+          },
+          "response_fields": {
+            "status": { "type": "string" },
+            "error": { "type": "string", "required": false }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/desktop/reset",
+          "auth": "none",
+          "notes": "Safe mode only. Restores desktop defaults and forgets the Core session.",
+          "response_fields": { "ok": { "type": "boolean" } }
+        },
+        {
+          "method": "GET",
+          "path": "/pulse/discover",
+          "auth": "session",
+          "response_fields": {
+            "online": { "type": "boolean" },
+            "authenticated": { "type": "boolean" },
+            "features": { "type": "string[]" }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/pulse/score",
+          "auth": "session",
+          "request_fields": {
+            "id": { "type": "string", "required": true },
+            "title": { "type": "string", "required": true },
+            "score": { "type": "number", "required": true }
+          },
+          "response_fields": { "ok": { "type": "boolean" } }
+        },
+        {
+          "method": "POST",
+          "path": "/pulse/vibe",
+          "auth": "session",
+          "request_fields": {
+            "id": { "type": "string", "required": true },
+            "title": { "type": "string", "required": true }
+          },
+          "response_fields": { "ok": { "type": "boolean" } }
+        },
+        {
+          "method": "POST",
+          "path": "/pulse/oauth",
+          "auth": "session",
+          "request_fields": {
+            "mode": { "type": "string", "required": false, "default": "loopback" }
+          },
+          "response_fields": {
+            "redirectUri": { "type": "string" },
+            "state": { "type": "string" }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/pulse/search",
+          "auth": "session",
+          "request_fields": {
+            "query": { "type": "string", "required": true }
+          },
+          "response_fields": { "ok": { "type": "boolean" } }
+        }
+      ]
+    }
+  ],
+  "consumes": [
+    {
+      "service": "blasto-pulse",
+      "interface": "pulse.api",
+      "api_version": "1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        { "method": "GET", "path": "/api/capabilities" },
+        { "method": "GET", "path": "/api/health" },
+        { "method": "GET", "path": "/api/auth/me", "required_response_fields": ["authenticated"] },
+        { "method": "GET", "path": "/api/auth/session" },
+        { "method": "GET", "path": "/api/auth/sso/login" },
+        { "method": "POST", "path": "/api/auth/logout" }
+      ],
+      "fallback_behavior": "Show the connection shell, keep Retry available, and leave password sign-in to the workspace."
+    },
+    {
+      "service": "blasto-core",
+      "interface": "core.oidc",
+      "api_version": "1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        { "method": "GET", "path": "/.well-known/openid-configuration" },
+        { "method": "GET", "path": "/authorize" },
+        { "method": "POST", "path": "/token" },
+        { "method": "POST", "path": "/logout" }
+      ],
+      "fallback_behavior": "Sign in inside the window when Core does not redirect back to the desktop client or the browser cannot open."
+    }
+  ],
+  "architecture": {
+    "boundaries": [
+      "Main process owns windows, IPC, tokens, updates and native dialogs.",
+      "Preload exposes window.blastoDesktop on the main frame only.",
+      "Renderer shell collects workspace, Vibe, language and theme.",
+      "The loaded Pulse workspace supplies product UI and Help."
+    ],
+    "auth": {
+      "mechanisms": ["workspace cookies", "workspace bearer", "Core authorization code with PKCE S256"],
+      "rbac_scopes": [],
+      "mfa_methods": [],
+      "invariants": [
+        "Validate IPC sender frames and payloads.",
+        "Keep the preload API narrow.",
+        "Sign-out ends the Core session for all Blasto apps."
+      ]
+    },
+    "client_parity": {
+      "counterpart_repo": "blastoinc/pulse",
+      "rules": [
+        "Desktop loads the configured HTTPS workspace.",
+        "Help stays inside the workspace.",
+        "Locale and theme sync through preload events without reloading drafts."
+      ]
+    }
+  }
+}

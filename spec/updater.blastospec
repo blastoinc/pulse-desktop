@@ -1,0 +1,46 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-updates",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Check GitHub releases for a packaged Pulse Desktop build, skip prereleases and downgrades, and install only after the person confirms restart.",
+  "runtime": ["Electron main process module src/main/updater.js", "electron-updater with GitHub provider blastoinc/pulse-desktop"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep confirm-before-restart.", "Keep prerelease and downgrade disabled."]
+  },
+  "invariants": [
+    { "id": "packaged", "rule": "Check for updates only in a packaged app that is not in recovery. On Linux, require an AppImage.", "severity": "must" },
+    { "id": "policy", "rule": "Disable auto-install on quit, downgrades and prereleases.", "severity": "must" },
+    { "id": "confirm", "rule": "When an update is downloaded, ask to restart or wait. Install only if the person chooses restart.", "severity": "must" },
+    { "id": "manual", "rule": "A manual check reports up to date or failure. A background check stays quiet unless an update is ready.", "severity": "must" },
+    { "id": "safe-mode", "rule": "Do not start the updater while recovery mode is active.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.updates",
+      "api_version": "1",
+      "capabilities": ["auto_update"],
+      "envelope": {
+        "success_fields": ["ok"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "POST",
+          "path": "/updates/check",
+          "auth": "none",
+          "response_fields": {
+            "ready": { "type": "boolean" }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "operation": "pulse.desktop.score.badge.v1",
+  "revision": 1,
+  "purpose": "Map a Pulse Score from 0 to 100 onto a notification band.",
+  "inputs": {
+    "score": { "min": 0, "max": 100, "unit": "points" }
+  },
+  "output": { "min": 0, "max": 2, "unit": "band" },
+  "examples": [
+    { "id": "watch", "rule": "A score of 59 stays on the watchlist.", "inputs": { "score": 59 }, "expected": 0 },
+    { "id": "promising-low", "rule": "A score of 60 is promising.", "inputs": { "score": 60 }, "expected": 1 },
+    { "id": "promising-high", "rule": "A score of 79 is still promising.", "inputs": { "score": 79 }, "expected": 1 },
+    { "id": "high", "rule": "A score of 80 is high potential.", "inputs": { "score": 80 }, "expected": 2 },
+    { "id": "top", "rule": "A score of 100 is high potential.", "inputs": { "score": 100 }, "expected": 2 },
+    { "id": "zero", "rule": "A score of 0 stays on the watchlist.", "inputs": { "score": 0 }, "expected": 0 }
+  ]
+}

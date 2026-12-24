@@ -1,0 +1,60 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-alerts",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Show a native Pulse Score alert that opens the opportunity, and hand an idea to Blasto Vibe through the protocol handler with an HTTPS fallback.",
+  "runtime": ["Electron main process module src/main/notifications.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep score bands at 80 and 60.", "Keep ID and title limits."]
+  },
+  "invariants": [
+    { "id": "idea", "rule": "Accept an ID of 1 to 128 ASCII letters, digits, underscores or hyphens, and a trimmed title of 1 to 180 characters with no control characters.", "severity": "must" },
+    { "id": "score-range", "rule": "Accept a finite Pulse Score from 0 through 100. Reject other values.", "severity": "must" },
+    { "id": "bands", "rule": "Label scores 80 and above as high potential, 60 to 79 as promising, and lower scores as watchlist.", "severity": "must" },
+    { "id": "click", "rule": "Open /opportunities/<id> when the person clicks the score notification.", "severity": "must" },
+    { "id": "vibe", "rule": "Open blasto-vibe://handoff with encoded id and title. If the OS rejects that launch, open the configured Vibe HTTPS origin at /ideas with the same query.", "severity": "must" },
+    { "id": "support", "rule": "Return false when notifications are unsupported or the idea is invalid.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.alerts",
+      "api_version": "1",
+      "capabilities": ["score_notifications", "vibe_handoff"],
+      "envelope": {
+        "success_fields": ["ok"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "POST",
+          "path": "/pulse/score",
+          "auth": "session",
+          "request_fields": {
+            "id": { "type": "string", "required": true },
+            "title": { "type": "string", "required": true },
+            "score": { "type": "number", "required": true }
+          },
+          "response_fields": { "ok": { "type": "boolean" } }
+        },
+        {
+          "method": "POST",
+          "path": "/pulse/vibe",
+          "auth": "session",
+          "request_fields": {
+            "id": { "type": "string", "required": true },
+            "title": { "type": "string", "required": true }
+          },
+          "response_fields": { "ok": { "type": "boolean" } }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

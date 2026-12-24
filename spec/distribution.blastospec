@@ -1,0 +1,48 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-packaging",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Bundle and minify the Electron app, ship compiled output only, and verify that packages omit source, maps, tests, specs, scripts and node_modules.",
+  "runtime": ["scripts/bundle-app.js", "scripts/verify-compiled.js", "electron-builder"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the packaged entry at dist-app/main.js."]
+  },
+  "invariants": [
+    { "id": "bundle", "rule": "Build main, preload and renderer with esbuild minify, CommonJS, Node 22 and electron as external. Write no source maps.", "severity": "must" },
+    { "id": "contents", "rule": "Packages contain dist-app, assets, package.json and LICENSE if present.", "severity": "must" },
+    { "id": "exclude", "rule": "Reject packages that include src, tests, spec, scripts, node_modules, TypeScript or source maps.", "severity": "must" },
+    { "id": "entry", "rule": "Development starts src/main/index.js. Packaged apps start dist-app/main.js.", "severity": "must" },
+    { "id": "targets", "rule": "Ship macOS dmg and zip, Windows nsis, and Linux AppImage and deb. Enable hardened runtime on macOS.", "severity": "must" },
+    { "id": "protocol", "rule": "Register the blasto-pulse URL scheme in the packaged app.", "severity": "must" },
+    { "id": "signing", "rule": "Keep signing optional. When signing is on, fail if a required credential is missing. Keep credentials out of source control.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.packaging",
+      "api_version": "1",
+      "capabilities": ["compiled-only"],
+      "envelope": {
+        "success_fields": ["ok"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/distribution/verify",
+          "auth": "none",
+          "response_fields": {
+            "ok": { "type": "boolean" }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

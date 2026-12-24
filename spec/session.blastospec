@@ -1,0 +1,50 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-session",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Share one persistent Chromium profile across workspaces, stamp Accept-Language on workspace requests, and attach the Core access token only to that origin.",
+  "runtime": ["Electron main process module src/main/session.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the partition persist:blasto-pulse.", "Keep locale header values additive."]
+  },
+  "invariants": [
+    { "id": "partition", "rule": "Use the persistent partition persist:blasto-pulse for every workspace window.", "severity": "must" },
+    { "id": "language", "rule": "Replace Accept-Language on workspace requests with en-US,en;q=0.9 or es-ES,es;q=0.9.", "severity": "must" },
+    { "id": "token-origin", "rule": "Add Authorization Bearer only for workspace HTTPS, ws or wss resources, and only when the request has no existing Authorization header.", "severity": "must" },
+    { "id": "token-frame", "rule": "Do not attach the Core token to a subframe whose origin is not the workspace.", "severity": "must" },
+    { "id": "token-leak", "rule": "Strip a previously injected Core token if a redirect leaves the workspace origin.", "severity": "must" },
+    { "id": "permissions", "rule": "Deny Chromium permission requests and permission checks for the isolated session.", "severity": "must" },
+    { "id": "theme", "rule": "Publish theme as {source, dark} from nativeTheme.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.session",
+      "api_version": "1",
+      "capabilities": ["locale_sync", "theme_sync"],
+      "envelope": {
+        "success_fields": ["ok"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/session/headers",
+          "auth": "none",
+          "notes": "Applied in onBeforeSendHeaders for workspace resources.",
+          "response_fields": {
+            "Accept-Language": { "type": "string" },
+            "Authorization": { "type": "string", "required": false }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

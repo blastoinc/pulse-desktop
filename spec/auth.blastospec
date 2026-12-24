@@ -1,0 +1,63 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-auth",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Receive one OAuth callback for the workspace on a loopback port or the blasto-pulse protocol. Bind the response to the initiating document and expire the flow after five minutes.",
+  "runtime": ["Electron main process module src/main/auth.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep loopback as the default startOAuthFlow mode.", "Keep the legacy token mode explicit."]
+  },
+  "invariants": [
+    { "id": "loopback", "rule": "Listen on 127.0.0.1 with an ephemeral port at /auth/callback. Accept one GET with a matching state.", "severity": "must" },
+    { "id": "protocol", "rule": "Accept blasto-pulse://auth/callback only for the current protocol or token flow.", "severity": "must" },
+    { "id": "parse", "rule": "Accept only token, or code with state. Reject empty, repeated, fragmented or unexpected query fields.", "severity": "must" },
+    { "id": "once", "rule": "Deliver a matching callback once. Ignore unsolicited links, including cold starts.", "severity": "must" },
+    { "id": "cancel", "rule": "Cancel the flow on navigation, replacement, timeout or quit.", "severity": "must" },
+    { "id": "pages", "rule": "Serve localized loopback pages with no-store, a strict CSP and no token in the body.", "severity": "must" },
+    { "id": "workspace-pkce", "rule": "Leave PKCE, provider checks and code exchange to the workspace for non-Core OAuth.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.auth",
+      "api_version": "1",
+      "capabilities": ["oauth_callbacks"],
+      "envelope": {
+        "success_fields": ["code", "state"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "POST",
+          "path": "/auth/start",
+          "auth": "session",
+          "request_fields": {
+            "mode": { "type": "string", "required": false, "default": "loopback" }
+          },
+          "response_fields": {
+            "redirectUri": { "type": "string" },
+            "state": { "type": "string" }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/auth/callback",
+          "auth": "none",
+          "notes": "Loopback callback. Protocol callbacks use blasto-pulse://auth/callback.",
+          "response_fields": {
+            "code": { "type": "string", "required": false },
+            "token": { "type": "string", "required": false },
+            "state": { "type": "string", "required": false }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

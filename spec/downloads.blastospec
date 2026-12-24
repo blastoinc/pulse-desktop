@@ -1,0 +1,50 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-downloads",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Save workspace downloads through a native dialog, sanitize portable filenames, report progress, and reveal a completed file.",
+  "runtime": ["Electron main process module src/main/downloads.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep filename sanitizing portable across macOS, Windows and Linux."]
+  },
+  "invariants": [
+    { "id": "workspace-only", "rule": "Allow downloads only from the active workspace web contents.", "severity": "must" },
+    { "id": "dialog", "rule": "Show a localized Save dialog defaulting to the Downloads folder and the sanitized name.", "severity": "must" },
+    { "id": "filename", "rule": "Strip path segments, replace reserved characters, neutralize Windows device names, trim dots and spaces, and keep names within 220 bytes.", "severity": "must" },
+    { "id": "empty", "rule": "Use Pulse when sanitizing would otherwise produce an empty name.", "severity": "must" },
+    { "id": "progress", "rule": "Notify download start, quarter progress when total size is known, completion and interruption.", "severity": "must" },
+    { "id": "reveal", "rule": "Reveal the saved file in the folder when the completion notification is clicked.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.downloads",
+      "api_version": "1",
+      "capabilities": ["native_downloads"],
+      "envelope": {
+        "success_fields": ["path"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "POST",
+          "path": "/downloads/save",
+          "auth": "session",
+          "request_fields": {
+            "filename": { "type": "string", "required": true }
+          },
+          "response_fields": {
+            "path": { "type": "string" }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

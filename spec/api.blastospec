@@ -1,0 +1,72 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-api",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Probe a trusted Pulse workspace for capabilities, health and the current session. Report online status, authentication and recognized v1 features without requiring a signed-in user.",
+  "runtime": ["Electron main process module src/main/api.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Ignore unknown fields and features.", "Treat missing capabilities as unavailable."]
+  },
+  "invariants": [
+    { "id": "https", "rule": "Probe only an HTTPS workspace origin.", "severity": "must" },
+    { "id": "probes", "rule": "Request /api/capabilities, /api/health and /api/auth/me with credentials, JSON accept, redirect errors and an eight-second timeout.", "severity": "must" },
+    { "id": "online", "rule": "Treat the workspace as online when health or capabilities respond and health is not down, error, unhealthy or ok false.", "severity": "must" },
+    { "id": "anonymous", "rule": "Allow connect when /api/auth/me fails. Set authenticated only when a user object is present and authenticated is not false.", "severity": "must" },
+    { "id": "features", "rule": "Recognize only the listed v1 feature flags, whether the server returns an array or a map of booleans.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.discovery",
+      "api_version": "1",
+      "capabilities": ["workspace_switching"],
+      "envelope": {
+        "success_fields": ["online", "authenticated", "features"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "discovery_endpoint": "/api/capabilities",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/pulse/discover",
+          "auth": "session",
+          "response_fields": {
+            "online": { "type": "boolean" },
+            "authenticated": { "type": "boolean" },
+            "features": { "type": "string[]" }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": [
+    {
+      "service": "blasto-pulse",
+      "interface": "pulse.api",
+      "api_version": "1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/capabilities",
+          "required_response_fields": []
+        },
+        {
+          "method": "GET",
+          "path": "/api/health"
+        },
+        {
+          "method": "GET",
+          "path": "/api/auth/me"
+        }
+      ],
+      "fallback_behavior": "Report offline and keep the connection shell open with Retry."
+    }
+  ]
+}

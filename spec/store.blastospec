@@ -1,0 +1,63 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-store",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Persist desktop settings in settings.json, migrate schema v1, keep recent HTTPS workspaces, store the Core session, and enter recovery after three rapid unclean starts.",
+  "runtime": ["Electron main process module src/main/store.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep settings version 2.", "Migrate v1 serverUrl to workspace."]
+  },
+  "invariants": [
+    { "id": "version", "rule": "Write settings version 2. Reject a future version.", "severity": "must" },
+    { "id": "defaults", "rule": "Default workspace to https://pulse.blasto.dev, Vibe to https://vibe.blasto.dev, language to auto, theme to system, and client ID to pulse-desktop.", "severity": "must" },
+    { "id": "validate", "rule": "Keep only HTTPS origins, known languages and themes, and window bounds within the allowed size range.", "severity": "must" },
+    { "id": "recent", "rule": "Keep at most six unique recent workspace origins, newest first.", "severity": "must" },
+    { "id": "atomic", "rule": "Write settings through a temporary file and rename. Preserve corrupt JSON with a timestamped suffix.", "severity": "must" },
+    { "id": "core-reset", "rule": "Clear coreOrigin and ssoClientId when connecting to a different workspace.", "severity": "must" },
+    { "id": "vault", "rule": "Encrypt the Core session with OS safeStorage. On Linux, refuse the basic_text backend. Without encryption, keep the session in memory only.", "severity": "must" },
+    { "id": "safe-mode", "rule": "Count unclean starts inside 30 seconds. Enter recovery at three. Clear the marker after 30 seconds or a clean quit.", "severity": "must" },
+    { "id": "reset", "rule": "Reset restores desktop defaults and does not delete workspace cookies or server data.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.store",
+      "api_version": "1",
+      "capabilities": ["workspace_switching", "safe_mode"],
+      "envelope": {
+        "success_fields": ["version"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/store/settings",
+          "auth": "none",
+          "response_fields": {
+            "version": { "type": "integer" },
+            "workspace": { "type": "string" },
+            "vibe": { "type": "string" },
+            "language": { "type": "string" },
+            "theme": { "type": "string" },
+            "coreOrigin": { "type": "string", "required": false },
+            "ssoClientId": { "type": "string" }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": [],
+  "architecture": {
+    "storage": {
+      "durable_backends": ["Electron userData settings.json", "Electron userData core-session"],
+      "blob_backends": [],
+      "worker_local_rules": ["Mode 0600 for settings and encrypted session files."]
+    }
+  }
+}

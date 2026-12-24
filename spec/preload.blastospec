@@ -1,0 +1,50 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-preload",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Expose a narrow window.blastoDesktop API on the main frame, sync locale, theme and Help hashes, and host the find-in-page bar.",
+  "runtime": ["Electron preload script src/preload/index.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep existing blastoDesktop methods.", "Ignore unknown Help hashes."]
+  },
+  "invariants": [
+    { "id": "main-frame", "rule": "Install the bridge only in the main frame.", "severity": "must" },
+    { "id": "platform", "rule": "Set window.blastoDesktop.platform to desktop.", "severity": "must" },
+    { "id": "shell-ipc", "rule": "Allow desktop:state, desktop:save, desktop:connect, desktop:reset and desktop:find only from the bundled shell page.", "severity": "must" },
+    { "id": "workspace-ipc", "rule": "Allow pulse:score, pulse:vibe, pulse:oauth, pulse:discover and pulse:search only from the active workspace origin.", "severity": "must" },
+    { "id": "sender", "rule": "Reject IPC that is not from the current window main frame.", "severity": "must" },
+    { "id": "help", "rule": "Apply pulse:help only for #help/docs and #help/assistant on an HTTPS workspace page, preserving path and query.", "severity": "must" },
+    { "id": "events", "rule": "Publish blasto:locale-change and blasto:theme-change. Return an unsubscribe function from each subscription.", "severity": "must" },
+    { "id": "find", "rule": "Limit find queries to 512 characters. Use desktop:find on the shell and pulse:search on the workspace.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.preload",
+      "api_version": "1",
+      "capabilities": ["locale_sync", "theme_sync", "find_in_page", "oauth_callbacks"],
+      "envelope": {
+        "success_fields": ["ok"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/preload/bridge",
+          "auth": "none",
+          "notes": "contextBridge methods: discover, notifyPulseScore, openInVibe, startOAuthFlow, onAuthCallback, onLocaleChanged, onThemeChanged, state, save, connect, reset.",
+          "response_fields": {
+            "platform": { "type": "string" }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

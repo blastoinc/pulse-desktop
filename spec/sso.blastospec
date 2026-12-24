@@ -1,0 +1,87 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-sso",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Sign in to a Pulse workspace through Blasto Core with the system browser, PKCE S256 and a public desktop client. Keep tokens in the main process and end the Core session on sign-out.",
+  "runtime": ["Electron main process module src/main/sso.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Leave password and token sign-in unchanged when the workspace does not use Core.",
+      "Default the public client ID to pulse-desktop."
+    ]
+  },
+  "invariants": [
+    { "id": "discover", "rule": "Treat Core as enabled only when /api/auth/me or /api/auth/session returns sso_enabled true and sso_login_url /api/auth/sso/login.", "severity": "must" },
+    { "id": "issuer", "rule": "Trust only the exact HTTPS Core origin from the login redirect or from coreOrigin, and confirm it with /.well-known/openid-configuration.", "severity": "must" },
+    { "id": "pkce", "rule": "Use authorization code with PKCE S256, state, nonce, and scope openid profile email offline_access.", "severity": "must" },
+    { "id": "browser", "rule": "Open Core in the system browser. Fall back to in-window sign-in when Core does not know this client or the browser cannot open.", "severity": "must" },
+    { "id": "tokens", "rule": "Store the Core session with OS encryption when available. Keep it in memory otherwise. Never expose tokens to the web page.", "severity": "must" },
+    { "id": "refresh", "rule": "Refresh a token once for concurrent callers. Drop the session when Core returns invalid_grant. Keep an unexpired token during an outage.", "severity": "must" },
+    { "id": "audience", "rule": "Send the access token only to the workspace origin, and only from a workspace frame.", "severity": "must" },
+    { "id": "sign-out", "rule": "Drop local tokens immediately and end the Core session at end_session_endpoint with id_token_hint.", "severity": "must" },
+    { "id": "workspace-scope", "rule": "Bind a saved session to the workspace that issued it. Forget Core settings when connecting to another workspace.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.sso",
+      "api_version": "1",
+      "capabilities": ["core_sso"],
+      "envelope": {
+        "success_fields": ["ok"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "POST",
+          "path": "/sso/sign-in",
+          "auth": "none",
+          "request_fields": {
+            "transport": { "type": "string", "required": false, "default": "loopback" }
+          },
+          "response_fields": { "started": { "type": "boolean" } }
+        },
+        {
+          "method": "POST",
+          "path": "/sso/sign-out",
+          "auth": "session",
+          "response_fields": { "ended": { "type": "boolean" } }
+        }
+      ]
+    }
+  ],
+  "consumes": [
+    {
+      "service": "blasto-pulse",
+      "interface": "pulse.api",
+      "api_version": "1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        { "method": "GET", "path": "/api/auth/me" },
+        { "method": "GET", "path": "/api/auth/session" },
+        { "method": "GET", "path": "/api/auth/sso/login" },
+        { "method": "POST", "path": "/api/auth/logout" }
+      ],
+      "fallback_behavior": "If the workspace does not enable Core, keep password and token sign-in unchanged."
+    },
+    {
+      "service": "blasto-core",
+      "interface": "core.oidc",
+      "api_version": "1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        { "method": "GET", "path": "/.well-known/openid-configuration" },
+        { "method": "GET", "path": "/authorize" },
+        { "method": "POST", "path": "/token" },
+        { "method": "POST", "path": "/logout" }
+      ],
+      "fallback_behavior": "Open the workspace sign-in page in the window when the system-browser flow cannot start."
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "pulse-desktop-security",
+  "repo": "blastoinc/pulse-desktop",
+  "revision": 1,
+  "purpose": "Decide which URLs the Pulse window may load, which links may open outside the app, and which Core pages the window may show.",
+  "runtime": ["Electron main process module src/main/security.js"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep origin checks exact.", "Do not widen trusted navigation."]
+  },
+  "invariants": [
+    { "id": "https-origin", "rule": "Accept a workspace or Vibe origin only as HTTPS with no path, query, credentials or non-default formatting.", "severity": "must" },
+    { "id": "no-userinfo", "rule": "Reject URLs that contain a username or password, control characters, backslashes or spaces.", "severity": "must" },
+    { "id": "trusted-nav", "rule": "Treat a URL as trusted only when it is the bundled shell page or an HTTPS URL on the current workspace origin.", "severity": "must" },
+    { "id": "core-pages", "rule": "Allow the window to show only /authorize, /logout and /api/auth/sso/* on the exact trusted Core HTTPS origin.", "severity": "must" },
+    { "id": "external", "rule": "Open only https, mailto, and blasto-vibe://handoff links outside the window. Deny every popup.", "severity": "must" },
+    { "id": "realtime", "rule": "Allow same-host ws and wss resources for the workspace without granting those URLs navigation rights.", "severity": "must" },
+    { "id": "prefs", "rule": "Create windows with contextIsolation, sandbox, webSecurity and spellcheck enabled, and with nodeIntegration and webviewTag disabled.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "pulse.desktop.security",
+      "api_version": "1",
+      "capabilities": ["origin-check", "navigation-guard", "core-route"],
+      "envelope": {
+        "success_fields": ["allowed"],
+        "error_fields": ["error"],
+        "content_type": "application/json"
+      },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/security/trusted",
+          "auth": "none",
+          "notes": "Internal guard used by will-navigate, will-redirect and window-open.",
+          "request_fields": {
+            "url": { "type": "string", "required": true }
+          },
+          "response_fields": {
+            "allowed": { "type": "boolean" }
+          }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}
