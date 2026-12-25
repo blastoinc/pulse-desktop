@@ -58,8 +58,13 @@ function installMacKeychain(env) {
   security('set-keychain-settings', keychain)
   const listed = security('list-keychains', '-d', 'user').split('\n').map(line => line.trim().replace(/^"|"$/g, '')).filter(Boolean)
   security('list-keychains', '-d', 'user', '-s', keychain, ...listed)
-  security('import', certificate, '-k', keychain, '-P', env.MACOS_CERTIFICATE_PASSWORD, '-T', '/usr/bin/codesign')
-  security('set-key-partition-list', '-S', 'apple-tool:,apple:', '-s', '-k', password, keychain)
+  try {
+    security('import', certificate, '-k', keychain, '-P', env.MACOS_CERTIFICATE_PASSWORD, '-T', '/usr/bin/codesign')
+    security('set-key-partition-list', '-S', 'apple-tool:,apple:', '-s', '-k', password, keychain)
+  } catch (error) {
+    try { execFileSync('security', ['delete-keychain', keychain], { stdio: 'ignore' }) } catch {}
+    throw error
+  }
   process.env.BLASTO_MAC_KEYCHAIN = keychain
 }
 
@@ -85,8 +90,6 @@ function prepare(env = process.env, platform = process.platform) {
     APPLE_API_ISSUER: env.APPLE_API_ISSUER_ID,
     APPLE_TEAM_ID: env.APPLE_TEAM_ID
   })
-  // electron-builder deletes its temporary keychain before afterAllArtifactBuild.
-  if (process.platform === 'darwin') installMacKeychain(env)
   return env
 }
 
@@ -263,8 +266,9 @@ async function finishMac(outDir) {
   const dmgs = macDmgs(outDir)
   if (!dmgs.length) throw Error('No macOS disk images were found to verify.')
   const identity = macIdentity(apps[0])
+  // electron-builder deletes its temporary keychain before this hook runs.
+  installMacKeychain(process.env)
   const keychain = process.env.BLASTO_MAC_KEYCHAIN
-  if (!keychain) throw Error('The macOS signing keychain is missing.')
   try {
     for (const app of apps) {
       execFileSync('xcrun', ['stapler', 'staple', app], { stdio: 'inherit' })
