@@ -1,6 +1,7 @@
 const { execFileSync, spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
+const { parse, stringify } = require('yaml')
 const { tmpdir } = require('node:os')
 const { basename, join } = require('node:path')
 
@@ -159,6 +160,14 @@ function verifyMac(outDir) {
   }
 }
 
+function pinUpdatePublisher(file, name) {
+  if (!/\S/.test(name || '')) throw Error('The Windows publisher name is missing.')
+  const data = parse(readFileSync(file, 'utf8')) || {}
+  data.publisherName = [name]
+  writeFileSync(file, stringify(data))
+  if (!readFileSync(file, 'utf8').includes(name)) throw Error(`${file} does not pin ${name}.`)
+}
+
 function verifyWindows(outDir, artifacts) {
   const unpacked = join(outDir, 'win-unpacked')
   const files = readdirSync(unpacked, { recursive: true }).map(name => join(unpacked, name))
@@ -178,13 +187,15 @@ function finish({ outDir, artifactPaths }) {
   return []
 }
 
-module.exports = { check, credentials, finish, prepare, signLinux, signWindows, writeChecksums, writePublicKey }
+module.exports = { check, credentials, finish, pinUpdatePublisher, prepare, signLinux, signWindows, writeChecksums, writePublicKey }
 
 if (require.main === module) {
   try {
     if (process.argv[2] === 'checksums') {
       check(process.env, 'linux')
       writeChecksums(process.argv[3] || 'dist')
+    } else if (process.argv[2] === 'pin-publisher') {
+      pinUpdatePublisher(process.argv[3], process.argv[4] || process.env.AZURE_SIGNER_NAME)
     } else check()
   } catch (error) {
     console.error(error.message)

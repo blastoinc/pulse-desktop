@@ -5,7 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync, spawnSync } = require('node:child_process')
 const yaml = require('yaml')
-const { check, credentials, signLinux, writeChecksums } = require('../scripts/signing')
+const { check, credentials, pinUpdatePublisher, signLinux, writeChecksums } = require('../scripts/signing')
 const signed = require('../electron-builder.signed')
 
 const id = '00000000-0000-0000-0000-000000000000'
@@ -51,6 +51,16 @@ test('signed packaging refuses unsigned output', () => {
   assert.equal(signtoolOptions.publisherName, 'Blasto Inc')
 })
 
+test('Windows update metadata pins the signed publisher', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blasto-publisher-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'app-update.yml')
+  fs.writeFileSync(file, 'provider: github\nowner: blastoinc\nrepo: pulse-desktop\n')
+  pinUpdatePublisher(file, 'Blasto Inc')
+  assert.match(fs.readFileSync(file, 'utf8'), /Blasto Inc/)
+  assert.throws(() => pinUpdatePublisher(file, ''), /publisher name is missing/)
+})
+
 test('the release workflow signs every non-PR build and supplies every credential', () => {
   const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8')
   const { on, jobs } = yaml.parse(workflow)
@@ -71,6 +81,7 @@ test('the release workflow signs every non-PR build and supplies every credentia
   assert.equal(jobs.checksums.if, "github.event_name != 'pull_request'")
   assert.match(jobs.checksums.steps.find(step => step.name === 'Write and sign SHA256SUMS').run, /signing\.js checksums/)
   const uploaded = steps.find(step => step.uses === 'actions/upload-artifact@v4').with.path
+  assert.ok(steps.some(step => step.name === 'Pin the packaged Windows update publisher'))
   assert.match(uploaded, /blasto-release-key\.asc/)
   assert.match(jobs.checksums.steps.find(step => step.uses === 'actions/upload-artifact@v4').with.path, /SHA256SUMS\.asc/)
 })

@@ -107,6 +107,9 @@ jobs:
         shell: bash
         run: npm run build:signed -- --prepackaged dist/win-unpacked
         env: *signing
+      - name: Pin the packaged Windows update publisher
+        if: env.SIGN == 'true' && runner.os == 'Windows'
+        run: node scripts/signing.js pin-publisher dist/win-unpacked/resources/app-update.yml
       - name: Check update metadata
         run: node scripts/verify-updates.js
       - name: Check that packages contain only compiled output

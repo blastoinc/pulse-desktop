@@ -5,6 +5,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Run this only in GitHub Actions.' }
 
 $publisher = 'Blasto Signing Rehearsal'
+$env:AZURE_SIGNER_NAME = $publisher
 $env:AZURE_SIGNING_ENDPOINT = 'https://rehearsal.codesigning.azure.net'
 $env:AZURE_SIGNING_ACCOUNT = 'rehearsal'
 $env:AZURE_CERTIFICATE_PROFILE = 'rehearsal'
@@ -34,6 +35,7 @@ $signed = Get-ChildItem dist/win-unpacked -Filter *.exe | Select-Object -First 1
 $env:AZURE_SIGNER_NAME = (Get-AuthenticodeSignature -LiteralPath $signed.FullName).SignerCertificate.GetNameInfo(
     [System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
 npm.cmd run build:signed -- --prepackaged dist/win-unpacked
+node scripts/signing.js pin-publisher dist/win-unpacked/resources/app-update.yml $env:AZURE_SIGNER_NAME
 node scripts/verify-updates.js
 
 if (!(Select-String -Path dist/win-unpacked/resources/app-update.yml -SimpleMatch $env:AZURE_SIGNER_NAME)) {
