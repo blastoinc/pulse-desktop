@@ -34,8 +34,8 @@ Get-ChildItem dist/win-unpacked -Recurse -Filter *.exe | ForEach-Object { ./scri
 $signed = Get-ChildItem dist/win-unpacked -Filter *.exe | Select-Object -First 1
 $env:AZURE_SIGNER_NAME = (Get-AuthenticodeSignature -LiteralPath $signed.FullName).SignerCertificate.GetNameInfo(
     [System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-npm.cmd run build:signed -- --prepackaged dist/win-unpacked
 node scripts/signing.js pin-publisher dist/win-unpacked/resources/app-update.yml $env:AZURE_SIGNER_NAME
+npm.cmd run build:signed -- --prepackaged dist/win-unpacked
 node scripts/verify-updates.js
 
 if (!(Select-String -Path dist/win-unpacked/resources/app-update.yml -SimpleMatch $env:AZURE_SIGNER_NAME)) {

@@ -81,7 +81,10 @@ test('the release workflow signs every non-PR build and supplies every credentia
   assert.equal(jobs.checksums.if, "github.event_name != 'pull_request'")
   assert.match(jobs.checksums.steps.find(step => step.name === 'Write and sign SHA256SUMS').run, /signing\.js checksums/)
   const uploaded = steps.find(step => step.uses === 'actions/upload-artifact@v4').with.path
-  assert.ok(steps.some(step => step.name === 'Pin the packaged Windows update publisher'))
+  const pin = steps.find(step => step.name === 'Pin the Windows update publisher')
+  const installer = steps.find(step => step.name === 'Package, sign and verify the Windows installer')
+  assert.ok(steps.indexOf(pin) < steps.indexOf(installer))
+  assert.match(pin.run, /pin-publisher dist\/win-unpacked\/resources\/app-update\.yml/)
   assert.match(uploaded, /blasto-release-key\.asc/)
   assert.match(jobs.checksums.steps.find(step => step.uses === 'actions/upload-artifact@v4').with.path, /SHA256SUMS\.asc/)
 })
