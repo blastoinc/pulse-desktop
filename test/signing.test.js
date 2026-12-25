@@ -5,16 +5,22 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync, spawnSync } = require('node:child_process')
 const yaml = require('yaml')
-const { check, credentials, signLinux } = require('../scripts/signing')
+const { check, credentials, signLinux, writeChecksums } = require('../scripts/signing')
 const signed = require('../electron-builder.signed')
 
 const id = '00000000-0000-0000-0000-000000000000'
 const valid = {
-  darwin: { CSC_LINK: 'p12', CSC_KEY_PASSWORD: 'x', APPLE_ID: 'x', APPLE_APP_SPECIFIC_PASSWORD: 'x', APPLE_TEAM_ID: 'ABCDE12345' },
+  darwin: {
+    MACOS_CERTIFICATE_P12: 'cDEy',
+    MACOS_CERTIFICATE_PASSWORD: 'x',
+    APPLE_API_KEY_P8: '-----BEGIN PRIVATE KEY-----\nMHc=\n-----END PRIVATE KEY-----',
+    APPLE_API_KEY_ID: 'ABCDE12345',
+    APPLE_API_ISSUER_ID: id
+  },
   linux: { LINUX_GPG_PRIVATE_KEY: '-----BEGIN PGP PRIVATE KEY BLOCK-----', LINUX_GPG_PASSPHRASE: 'x', LINUX_GPG_FINGERPRINT: 'A'.repeat(40) },
   win32: {
     AZURE_SIGNING_ENDPOINT: 'https://eus.codesigning.azure.net', AZURE_SIGNING_ACCOUNT: 'x', AZURE_CERTIFICATE_PROFILE: 'x',
-    AZURE_CLIENT_ID: id, AZURE_TENANT_ID: id, AZURE_SUBSCRIPTION_ID: id, AZURE_SIGNER_NAME: 'Blasto Inc'
+    AZURE_CLIENT_ID: id, AZURE_TENANT_ID: id, AZURE_SUBSCRIPTION_ID: id
   }
 }
 
@@ -28,6 +34,7 @@ test('signing stops when any credential is missing or malformed', () => {
   }
   assert.throws(() => check({ ...valid.win32, AZURE_SIGNING_ENDPOINT: 'http://example.org' }, 'win32'), /malformed/)
   assert.throws(() => check({ ...valid.linux, LINUX_GPG_FINGERPRINT: 'ABCD' }, 'linux'), /malformed/)
+  assert.throws(() => check({ ...valid.darwin, APPLE_API_KEY_P8: 'not-a-key' }, 'darwin'), /malformed/)
 })
 
 test('signed packaging refuses unsigned output', () => {
@@ -38,24 +45,34 @@ test('signed packaging refuses unsigned output', () => {
     assert.equal(config.appId, 'dev.blasto.pulse.desktop')
   }
   assert.equal(signed(null, valid.darwin, 'darwin').mac.notarize, true)
-  const { signtoolOptions } = signed(null, valid.win32, 'win32').win
+  assert.equal(signed(null, valid.darwin, 'darwin').mac.hardenedRuntime, true)
+  const { signtoolOptions } = signed(null, { ...valid.win32, AZURE_SIGNER_NAME: 'Blasto Inc' }, 'win32').win
   assert.equal(typeof signtoolOptions.sign, 'function')
   assert.equal(signtoolOptions.publisherName, 'Blasto Inc')
 })
 
-test('the release workflow signs only on request and supplies every credential', () => {
-  const { on, jobs } = yaml.parse(fs.readFileSync('.github/workflows/release.yml', 'utf8'))
-  assert.equal(on.workflow_dispatch.inputs.sign.default, false)
+test('the release workflow signs every non-PR build and supplies every credential', () => {
+  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8')
+  const { on, jobs } = yaml.parse(workflow)
+  assert.ok('workflow_dispatch' in on)
+  assert.equal(on.workflow_dispatch?.inputs, undefined)
+  assert.equal(jobs.package.env.SIGN, "${{ github.event_name != 'pull_request' }}")
+  assert.doesNotMatch(workflow, /SIGN_PACKAGES|MAC_CSC_LINK|MAC_CSC_PASSWORD|APPLE_APP_SPECIFIC_PASSWORD|AZURE_SIGNER_NAME: \$\{\{/)
   const steps = jobs.package.steps
   const { env } = steps.find(step => step.name === 'Require signing credentials')
   for (const [name, [source]] of Object.values(credentials).flatMap(Object.entries)) {
-    const [kind, key] = source.split(' ')
-    assert.ok(env[name].includes(`${kind === 'secret' ? 'secrets' : 'vars'}.${key} `), name)
+    const [, key] = source.split(' ')
+    assert.ok(env[name].includes(`secrets.${key}`), name)
   }
   for (const step of steps.filter(step => step.run?.includes('build:signed'))) {
     assert.match(step.if, /env\.SIGN == 'true'/)
     assert.deepEqual(step.env, env)
   }
+  assert.equal(jobs.checksums.if, "github.event_name != 'pull_request'")
+  assert.match(jobs.checksums.steps.find(step => step.name === 'Write and sign SHA256SUMS').run, /signing\.js checksums/)
+  const uploaded = steps.find(step => step.uses === 'actions/upload-artifact@v4').with.path
+  assert.match(uploaded, /blasto-release-key\.asc/)
+  assert.match(jobs.checksums.steps.find(step => step.uses === 'actions/upload-artifact@v4').with.path, /SHA256SUMS\.asc/)
 })
 
 test('Linux packages get verifiable GPG signatures', { skip: process.platform !== 'linux' || spawnSync('gpg', ['--version']).error }, () => {
@@ -77,6 +94,28 @@ test('Linux packages get verifiable GPG signatures', { skip: process.platform !=
     assert.throws(() => gpg('--verify', `${file}.asc`, file))
     assert.throws(() => signLinux([], env), /No Linux packages/)
     assert.throws(() => signLinux([file], { ...env, LINUX_GPG_PASSPHRASE: 'wrong' }))
+
+    const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'blasto-sums-'))
+    try {
+      const appImage = path.join(dist, 'Blasto-Pulse-Desktop-1.0.0-linux-x86_64.AppImage')
+      const deb = path.join(dist, 'Blasto-Pulse-Desktop-1.0.0-linux-amd64.deb')
+      fs.writeFileSync(appImage, 'appimage')
+      fs.writeFileSync(deb, 'deb')
+      signLinux([appImage, deb], env)
+      const written = writeChecksums(dist, env)
+      assert.deepEqual(written.map(name => path.basename(name)), ['SHA256SUMS', 'SHA256SUMS.asc', 'blasto-release-key.asc'])
+      const sums = fs.readFileSync(path.join(dist, 'SHA256SUMS'), 'utf8')
+      assert.match(sums, /Blasto-Pulse-Desktop-1\.0\.0-linux-x86_64\.AppImage/)
+      assert.match(sums, /Blasto-Pulse-Desktop-1\.0\.0-linux-amd64\.deb/)
+      const publicKey = fs.readFileSync(path.join(dist, 'blasto-release-key.asc'), 'utf8')
+      assert.match(publicKey, /BEGIN PGP PUBLIC KEY BLOCK/)
+      assert.doesNotMatch(publicKey, /PRIVATE KEY/)
+      gpg('--verify', path.join(dist, 'SHA256SUMS.asc'), path.join(dist, 'SHA256SUMS'))
+      fs.writeFileSync(path.join(dist, 'SHA256SUMS'), 'tampered')
+      assert.throws(() => gpg('--verify', path.join(dist, 'SHA256SUMS.asc'), path.join(dist, 'SHA256SUMS')))
+    } finally {
+      fs.rmSync(dist, { recursive: true, force: true })
+    }
   } finally {
     spawnSync('gpgconf', ['--homedir', home, '--kill', 'gpg-agent'])
     fs.rmSync(home, { recursive: true, force: true })
