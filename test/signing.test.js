@@ -80,8 +80,9 @@ test('the release workflow signs tag builds, stays unsigned on pull requests, an
   const installer = steps.find(step => step.name === 'Package, sign and verify the Windows installer')
   assert.match(installer.env.AZURE_SIGNER_NAME, /env\.AZURE_SIGNER_NAME/)
   const upload = steps.find(step => step.uses === 'actions/upload-artifact@v4')
+  const paths = upload.with.path.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
   for (const name of ['dist/*.asc', 'dist/SHA256SUMS', 'dist/SHA256SUMS.asc', 'dist/blasto-release-key.asc']) {
-    assert.match(upload.with.path, new RegExp(name.replace('.', '\\.')))
+    assert.ok(paths.includes(name), name)
   }
 })
 
