@@ -2,7 +2,7 @@
 
 Blasto Inc’s Electron client for [Blasto Pulse](https://github.com/blastoinc/pulse) on macOS, Windows, and Linux.
 
-Blasto team members can install a package from the private [GitHub Releases](https://github.com/blastoinc/pulse-desktop/releases). Customers need the [public download location](docs/SIGNING.md#distribute-the-signed-installers), which is not set up yet. On first launch, confirm `https://pulse.blasto.dev` or enter a trusted HTTPS origin. Pulse probes capabilities, health, and your session. A signed-out user can proceed to login. If the server is unavailable, check the address and select Retry.
+Blasto team members can install a package from the private [GitHub Releases](https://github.com/blastoinc/pulse-desktop/releases). Customers need the [public download location](docs/CODE_SIGNING.md#distribute-the-signed-installers), which is not set up yet. On first launch, confirm `https://pulse.blasto.dev` or enter a trusted HTTPS origin. Pulse probes capabilities, health, and your session. A signed-out user can proceed to login. If the server is unavailable, check the address and select Retry.
 
 ## Desktop controls
 
@@ -27,7 +27,7 @@ IDs accept up to 128 ASCII letters, digits, underscores or hyphens. The Vibe ori
 
 ## Development
 
-CommonJS sources live in src/main, src/preload, src/renderer and src/shared. See [service contract](spec/service.blastospec), [localization contract](spec/i18n.blastospec), [release guide](docs/DESKTOP_RELEASE.md) and [signing setup](docs/SIGNING.md). Release builds always sign and fail if a credential is missing. Settings are stored in settings.json under Electron userData. Schema v2 migrates v1 serverUrl and preserves recent workspaces.
+CommonJS sources live in src/main, src/preload, src/renderer and src/shared. See [service contract](spec/service.blastospec), [localization contract](spec/i18n.blastospec), [release guide](docs/DESKTOP_RELEASE.md) and [signing setup](docs/CODE_SIGNING.md). Release builds always sign and fail if a credential is missing. Settings are stored in settings.json under Electron userData. Schema v2 migrates v1 serverUrl and preserves recent workspaces.
 
 `npm start` runs from `src/`. Packages contain only the minified `dist-app/` bundle and runtime assets, and CI rejects any that include raw source or source maps.
 
