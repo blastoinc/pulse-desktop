@@ -1,31 +1,32 @@
-const { execFileSync } = require('node:child_process')
-const { mkdtempSync, readdirSync, rmSync } = require('node:fs')
+const { execFileSync, spawnSync } = require('node:child_process')
+const { createHash } = require('node:crypto')
+const { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
-const { join } = require('node:path')
+const { basename, join } = require('node:path')
 
 const any = /\S/
 const uuid = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
+const keyId = /^[A-Z\d]{10}$/i
 const credentials = {
   darwin: {
-    CSC_LINK: ['secret MAC_CSC_LINK', any],
-    CSC_KEY_PASSWORD: ['secret MAC_CSC_PASSWORD', any],
-    APPLE_ID: ['secret APPLE_ID', any],
-    APPLE_APP_SPECIFIC_PASSWORD: ['secret APPLE_APP_SPECIFIC_PASSWORD', any],
-    APPLE_TEAM_ID: ['secret APPLE_TEAM_ID', /^[A-Z\d]{10}$/]
+    MACOS_CERTIFICATE_P12: ['secret MACOS_CERTIFICATE_P12', any],
+    MACOS_CERTIFICATE_PASSWORD: ['secret MACOS_CERTIFICATE_PASSWORD', any],
+    APPLE_API_KEY_P8: ['secret APPLE_API_KEY_P8', /BEGIN PRIVATE KEY/],
+    APPLE_API_KEY_ID: ['secret APPLE_API_KEY_ID', keyId],
+    APPLE_API_ISSUER_ID: ['secret APPLE_API_ISSUER_ID', uuid]
   },
   linux: {
     LINUX_GPG_PRIVATE_KEY: ['secret LINUX_GPG_PRIVATE_KEY', /BEGIN PGP PRIVATE KEY BLOCK/],
     LINUX_GPG_PASSPHRASE: ['secret LINUX_GPG_PASSPHRASE', any],
-    LINUX_GPG_FINGERPRINT: ['variable LINUX_GPG_FINGERPRINT', /^[\dA-F]{40}$/i]
+    LINUX_GPG_FINGERPRINT: ['secret LINUX_GPG_FINGERPRINT', /^[\dA-F]{40}$/i]
   },
   win32: {
-    AZURE_SIGNING_ENDPOINT: ['variable AZURE_SIGNING_ENDPOINT', /^https:\/\/[a-z\d-]+\.codesigning\.azure\.net\/?$/],
-    AZURE_SIGNING_ACCOUNT: ['variable AZURE_SIGNING_ACCOUNT', any],
-    AZURE_CERTIFICATE_PROFILE: ['variable AZURE_CERTIFICATE_PROFILE', any],
-    AZURE_CLIENT_ID: ['variable AZURE_CLIENT_ID', uuid],
-    AZURE_TENANT_ID: ['variable AZURE_TENANT_ID', uuid],
-    AZURE_SUBSCRIPTION_ID: ['variable AZURE_SUBSCRIPTION_ID', uuid],
-    AZURE_SIGNER_NAME: ['secret AZURE_SIGNER_NAME', any]
+    AZURE_SIGNING_ENDPOINT: ['secret AZURE_SIGNING_ENDPOINT', /^https:\/\/[a-z\d-]+\.codesigning\.azure\.net\/?$/],
+    AZURE_SIGNING_ACCOUNT: ['secret AZURE_SIGNING_ACCOUNT', any],
+    AZURE_CERTIFICATE_PROFILE: ['secret AZURE_CERTIFICATE_PROFILE', any],
+    AZURE_CLIENT_ID: ['secret AZURE_CLIENT_ID', uuid],
+    AZURE_TENANT_ID: ['secret AZURE_TENANT_ID', uuid],
+    AZURE_SUBSCRIPTION_ID: ['secret AZURE_SUBSCRIPTION_ID', uuid]
   }
 }
 
@@ -38,6 +39,23 @@ function check(env = process.env, platform = process.platform) {
   if (problems.length) throw Error(`Signing is on, but credentials are incomplete. See docs/SIGNING.md.\n${problems.join('\n')}`)
 }
 
+// Map the uniform secret names onto the variables electron-builder and notarytool expect.
+function prepare(env = process.env, platform = process.platform) {
+  check(env, platform)
+  if (platform !== 'darwin') return env
+  env.CSC_LINK = env.MACOS_CERTIFICATE_P12
+  env.CSC_KEY_PASSWORD = env.MACOS_CERTIFICATE_PASSWORD
+  env.APPLE_API_KEY_ID = env.APPLE_API_KEY_ID.trim()
+  env.APPLE_API_ISSUER = env.APPLE_API_ISSUER_ID.trim()
+  if (!env.APPLE_API_KEY || !/\.p8$/i.test(env.APPLE_API_KEY)) {
+    const dir = mkdtempSync(join(tmpdir(), 'blasto-notarize-'))
+    const key = join(dir, `AuthKey_${env.APPLE_API_KEY_ID}.p8`)
+    writeFileSync(key, env.APPLE_API_KEY_P8, { mode: 0o600 })
+    env.APPLE_API_KEY = key
+  }
+  return env
+}
+
 function powershell(...args) {
   execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(__dirname, 'sign-windows.ps1'), ...args], { stdio: 'inherit' })
 }
@@ -46,16 +64,25 @@ function signWindows({ path }) {
   powershell('-Path', path)
 }
 
-function signLinux(files, env = process.env) {
+function fingerprintOf(value) {
+  return String(value || '').replace(/\s+/g, '').toUpperCase()
+}
+
+function signLinux(files, env = process.env, outDir) {
   if (!files.length) throw Error('No Linux packages were found to sign.')
-  const fingerprint = env.LINUX_GPG_FINGERPRINT.toUpperCase()
+  const fingerprint = fingerprintOf(env.LINUX_GPG_FINGERPRINT)
   const home = mkdtempSync(join(tmpdir(), 'blasto-gpg-'))
   const gpg = (args, input) => execFileSync('gpg', ['--batch', '--no-tty', '--homedir', home, ...args], {
     input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit']
   })
   try {
     gpg(['--import'], env.LINUX_GPG_PRIVATE_KEY)
-    return files.map(file => {
+    let listed = ''
+    try { listed = gpg(['--with-colons', '--list-keys', fingerprint]) } catch {}
+    if (!listed.split('\n').some(line => line.startsWith('fpr:') && line.split(':').includes(fingerprint))) {
+      throw Error(`The private key does not match LINUX_GPG_FINGERPRINT ${fingerprint}.`)
+    }
+    const signatures = files.map(file => {
       const signature = `${file}.asc`
       gpg(['--yes', '--pinentry-mode', 'loopback', '--passphrase-fd', '0', '--local-user', fingerprint,
         '--armor', '--output', signature, '--detach-sign', file], env.LINUX_GPG_PASSPHRASE)
@@ -64,21 +91,47 @@ function signLinux(files, env = process.env) {
       if (!valid?.split(' ').includes(fingerprint)) throw Error(`${signature} was not made by ${fingerprint}.`)
       return signature
     })
+    if (!outDir) return signatures
+    const sums = join(outDir, 'SHA256SUMS')
+    writeFileSync(sums, files.map(file => `${createHash('sha256').update(readFileSync(file)).digest('hex')}  ${basename(file)}`).join('\n') + '\n')
+    const sumsSignature = `${sums}.asc`
+    gpg(['--yes', '--pinentry-mode', 'loopback', '--passphrase-fd', '0', '--local-user', fingerprint,
+      '--armor', '--output', sumsSignature, '--detach-sign', sums], env.LINUX_GPG_PASSPHRASE)
+    const sumsStatus = gpg(['--status-fd', '1', '--verify', sumsSignature, sums])
+    const sumsValid = sumsStatus.split('\n').find(line => line.startsWith('[GNUPG:] VALIDSIG '))
+    if (!sumsValid?.split(' ').includes(fingerprint)) throw Error('SHA256SUMS.asc was not made by the pinned fingerprint.')
+    const publicKey = join(outDir, 'blasto-release-key.asc')
+    writeFileSync(publicKey, gpg(['--armor', '--export', fingerprint]))
+    if (!/BEGIN PGP PUBLIC KEY BLOCK/.test(readFileSync(publicKey, 'utf8'))) {
+      throw Error('The shared public key blasto-release-key.asc is missing.')
+    }
+    return [...signatures, sums, sumsSignature, publicKey]
   } finally {
     try { execFileSync('gpgconf', ['--homedir', home, '--kill', 'gpg-agent']) } catch {}
     rmSync(home, { recursive: true, force: true })
   }
 }
 
-function verifyMac(outDir, env = process.env) {
+function codesignDetails(app) {
+  const result = spawnSync('codesign', ['--display', '--verbose=2', app], { encoding: 'utf8' })
+  return `${result.stdout || ''}${result.stderr || ''}`
+}
+
+function verifyMac(outDir) {
   const apps = readdirSync(outDir, { withFileTypes: true })
     .filter(entry => entry.isDirectory() && /^mac(-|$)/.test(entry.name))
     .flatMap(entry => readdirSync(join(outDir, entry.name)).filter(name => name.endsWith('.app')).map(name => join(outDir, entry.name, name)))
   if (!apps.length) throw Error('No macOS apps were found to verify.')
-  // The certificate field is Apple's marker for Developer ID Application.
-  const requirement = '=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' +
-    ` and certificate leaf[subject.OU] = "${env.APPLE_TEAM_ID}"`
   for (const app of apps) {
+    const details = codesignDetails(app)
+    const team = details.match(/^TeamIdentifier=([A-Z\d]{10})$/m)
+    if (!/Authority=Developer ID Application: /.test(details) || !team) {
+      throw Error(`${app} is not signed with Developer ID.`)
+    }
+    if (!/flags=.*runtime/.test(details)) throw Error(`${app} is missing the hardened runtime.`)
+    // The certificate field is Apple's marker for Developer ID Application.
+    const requirement = '=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' +
+      ` and certificate leaf[subject.OU] = "${team[1]}"`
     execFileSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', '-R', requirement, app], { stdio: 'inherit' })
     execFileSync('xcrun', ['stapler', 'validate', app], { stdio: 'inherit' })
   }
@@ -96,11 +149,13 @@ function verifyWindows(outDir, artifacts) {
 function finish({ outDir, artifactPaths }) {
   if (process.platform === 'darwin') verifyMac(outDir)
   if (process.platform === 'win32') verifyWindows(outDir, artifactPaths)
-  if (process.platform === 'linux') return signLinux(artifactPaths.filter(file => /\.(AppImage|deb)$/.test(file)))
+  if (process.platform === 'linux') {
+    return signLinux(artifactPaths.filter(file => /\.(AppImage|deb)$/.test(file)), process.env, outDir)
+  }
   return []
 }
 
-module.exports = { check, credentials, finish, signLinux, signWindows }
+module.exports = { check, credentials, finish, prepare, signLinux, signWindows }
 
 if (require.main === module) {
   try { check() } catch (error) {
