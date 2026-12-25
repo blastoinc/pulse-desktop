@@ -5,7 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync, spawnSync } = require('node:child_process')
 const yaml = require('yaml')
-const { check, credentials, prepare, signLinux } = require('../scripts/signing')
+const { check, credentials, pinWindowsPublisher, prepare, signLinux } = require('../scripts/signing')
 const signed = require('../electron-builder.signed')
 
 const id = '00000000-0000-0000-0000-000000000000'
@@ -77,6 +77,8 @@ test('the release workflow signs tag builds, stays unsigned on pull requests, an
     assert.match(step.if, /env\.SIGN == 'true'/)
     for (const [name, value] of Object.entries(env)) assert.equal(step.env[name], value, `${step.name} ${name}`)
   }
+  const pin = steps.find(step => step.name === 'Pin the Windows publisher from the signed app')
+  assert.match(pin.run, /pin-windows dist\/win-unpacked/)
   const installer = steps.find(step => step.name === 'Package, sign and verify the Windows installer')
   assert.match(installer.env.AZURE_SIGNER_NAME, /env\.AZURE_SIGNER_NAME/)
   const upload = steps.find(step => step.uses === 'actions/upload-artifact@v4')
@@ -84,6 +86,18 @@ test('the release workflow signs tag builds, stays unsigned on pull requests, an
   for (const name of ['dist/*.asc', 'dist/SHA256SUMS', 'dist/SHA256SUMS.asc', 'dist/blasto-release-key.asc']) {
     assert.ok(paths.includes(name), name)
   }
+})
+
+test('the signed Windows app pins its update publisher after the first pack', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blasto-pin-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(dir, 'resources'))
+  const file = path.join(dir, 'resources', 'app-update.yml')
+  fs.writeFileSync(file, 'provider: github\nowner: blastoinc\nrepo: pulse-desktop\n')
+  assert.throws(() => pinWindowsPublisher(dir, ''), /AZURE_SIGNER_NAME is missing/)
+  pinWindowsPublisher(dir, 'Blasto Inc')
+  assert.equal(yaml.parse(fs.readFileSync(file, 'utf8')).publisherName, 'Blasto Inc')
+  assert.equal(yaml.parse(fs.readFileSync(file, 'utf8')).owner, 'blastoinc')
 })
 
 test('Linux packages get verifiable GPG signatures', { skip: process.platform !== 'linux' || spawnSync('gpg', ['--version']).error }, () => {

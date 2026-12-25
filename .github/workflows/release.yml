@@ -111,6 +111,8 @@ jobs:
             [System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
           if ([string]::IsNullOrWhiteSpace($name)) { throw 'The signed Windows app has no publisher name.' }
           "AZURE_SIGNER_NAME=$name" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $env:AZURE_SIGNER_NAME = $name
+          node scripts/signing.js pin-windows dist/win-unpacked
       - name: Package, sign and verify the Windows installer
         if: env.SIGN == 'true' && runner.os == 'Windows'
         shell: bash

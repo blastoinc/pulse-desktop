@@ -1,6 +1,6 @@
 const { execFileSync, spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
-const { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
+const { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { basename, join } = require('node:path')
 
@@ -137,12 +137,34 @@ function verifyMac(outDir) {
   }
 }
 
+function pinWindowsPublisher(appOutDir, publisherName = process.env.AZURE_SIGNER_NAME) {
+  const name = String(publisherName || '').trim()
+  if (!name) throw Error('AZURE_SIGNER_NAME is missing. Pin the publisher from the signed app first.')
+  const file = join(appOutDir, 'resources', 'app-update.yml')
+  if (!existsSync(file)) throw Error(`${file} is missing.`)
+  // Load yaml only when pinning. Credential checks run before npm install.
+  const { parse, stringify } = require('yaml')
+  const config = parse(readFileSync(file, 'utf8')) || {}
+  config.publisherName = name
+  writeFileSync(file, stringify(config))
+  const written = parse(readFileSync(file, 'utf8'))
+  if (written?.publisherName !== name) throw Error('The packaged app does not pin its update publisher.')
+  return file
+}
+
 function verifyWindows(outDir, artifacts) {
   const unpacked = join(outDir, 'win-unpacked')
   const files = readdirSync(unpacked, { recursive: true }).map(name => join(unpacked, name))
   const executables = [...files, ...artifacts].filter(file => file.endsWith('.exe'))
   if (!artifacts.some(file => file.endsWith('.exe'))) throw Error('No Windows installer was found to verify.')
   for (const file of executables) powershell('-Path', file, '-VerifyOnly')
+  const update = join(unpacked, 'resources', 'app-update.yml')
+  const publisher = String(process.env.AZURE_SIGNER_NAME || '').trim()
+  if (!publisher) throw Error('AZURE_SIGNER_NAME is missing. Pin the publisher from the signed app first.')
+  const { parse } = require('yaml')
+  if (!existsSync(update) || parse(readFileSync(update, 'utf8'))?.publisherName !== publisher) {
+    throw Error('The packaged app does not pin its update publisher.')
+  }
 }
 
 // electron-builder skips signing with only a warning in some cases, so check the output before it is used.
@@ -155,10 +177,13 @@ function finish({ outDir, artifactPaths }) {
   return []
 }
 
-module.exports = { check, credentials, finish, prepare, signLinux, signWindows }
+module.exports = { check, credentials, finish, pinWindowsPublisher, prepare, signLinux, signWindows }
 
 if (require.main === module) {
-  try { check() } catch (error) {
+  try {
+    if (process.argv[2] === 'pin-windows') pinWindowsPublisher(process.argv[3] || 'dist/win-unpacked')
+    else check()
+  } catch (error) {
     console.error(error.message)
     process.exitCode = 1
   }

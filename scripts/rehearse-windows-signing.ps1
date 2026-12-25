@@ -34,6 +34,7 @@ $exe = Get-ChildItem dist/win-unpacked -Filter *.exe | Select-Object -First 1
 $signature = Get-AuthenticodeSignature -LiteralPath $exe.FullName
 $env:AZURE_SIGNER_NAME = $signature.SignerCertificate.GetNameInfo(
     [System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+node scripts/signing.js pin-windows dist/win-unpacked
 npm.cmd run build:signed -- --prepackaged dist/win-unpacked
 node scripts/verify-updates.js
 
