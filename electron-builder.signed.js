@@ -14,7 +14,7 @@ module.exports = (_request, env = process.env, platform = process.platform) => {
     ...config,
     forceCodeSigning: !appOnly,
     afterAllArtifactBuild: appOnly ? undefined : finish,
-    mac: { ...config.mac, type: 'distribution', notarize: true },
+    mac: { ...config.mac, type: 'distribution', hardenedRuntime: true, notarize: true },
     win: {
       ...config.win,
       signtoolOptions: {

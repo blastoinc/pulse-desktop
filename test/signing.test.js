@@ -15,7 +15,8 @@ const valid = {
     MACOS_CERTIFICATE_PASSWORD: 'x',
     APPLE_API_KEY_P8: '-----BEGIN PRIVATE KEY-----\nMHc=\n-----END PRIVATE KEY-----',
     APPLE_API_KEY_ID: 'ABCDE12345',
-    APPLE_API_ISSUER_ID: id
+    APPLE_API_ISSUER_ID: id,
+    APPLE_TEAM_ID: 'ABCD123456'
   },
   linux: { LINUX_GPG_PRIVATE_KEY: '-----BEGIN PGP PRIVATE KEY BLOCK-----', LINUX_GPG_PASSPHRASE: 'x', LINUX_GPG_FINGERPRINT: 'A'.repeat(40) },
   win32: {
@@ -35,6 +36,9 @@ test('signing stops when any credential is missing or malformed', () => {
   assert.throws(() => check({ ...valid.win32, AZURE_SIGNING_ENDPOINT: 'http://example.org' }, 'win32'), /malformed/)
   assert.throws(() => check({ ...valid.linux, LINUX_GPG_FINGERPRINT: 'ABCD' }, 'linux'), /malformed/)
   assert.throws(() => check({ ...valid.darwin, APPLE_API_KEY_P8: 'not-a-key' }, 'darwin'), /malformed/)
+  assert.throws(() => check({ ...valid.darwin, APPLE_TEAM_ID: 'short' }, 'darwin'), /malformed/)
+  assert.doesNotThrow(() => check({ ...valid.win32, AZURE_SIGNER_NAME: 'Blasto Inc' }, 'win32'))
+  assert.doesNotThrow(() => check(valid.win32, 'win32'))
 })
 
 test('signed packaging refuses unsigned output', () => {
@@ -63,17 +67,29 @@ test('Windows update metadata pins the signed publisher', t => {
 
 test('the release workflow signs every non-PR build and supplies every credential', () => {
   const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8')
+  const signing = fs.readFileSync('scripts/signing.js', 'utf8')
+  const docs = fs.readFileSync('docs/CODE_SIGNING.md', 'utf8')
   const { on, jobs } = yaml.parse(workflow)
   assert.ok('workflow_dispatch' in on)
   assert.equal(on.workflow_dispatch?.inputs, undefined)
   assert.equal(jobs.package.env.SIGN, "${{ github.event_name != 'pull_request' }}")
-  assert.doesNotMatch(workflow, /SIGN_PACKAGES|MAC_CSC_LINK|MAC_CSC_PASSWORD|APPLE_APP_SPECIFIC_PASSWORD|AZURE_SIGNER_NAME: \$\{\{/)
+  assert.doesNotMatch(workflow, /SIGN_PACKAGES|MAC_CSC_LINK|MAC_CSC_PASSWORD|APPLE_APP_SPECIFIC_PASSWORD|environment:/)
+  assert.doesNotMatch(workflow, /vars\.MACOS_CERTIFICATE_P12|vars\.MACOS_CERTIFICATE_PASSWORD|vars\.APPLE_API_KEY_P8/)
+  assert.doesNotMatch(workflow, /secrets\.AZURE_CLIENT_ID|secrets\.AZURE_TENANT_ID|secrets\.AZURE_SUBSCRIPTION_ID|secrets\.AZURE_SIGNING_ENDPOINT|secrets\.AZURE_SIGNING_ACCOUNT|secrets\.AZURE_CERTIFICATE_PROFILE/)
+  assert.doesNotMatch(workflow, /secrets\.APPLE_API_KEY_ID|secrets\.APPLE_API_ISSUER_ID|secrets\.APPLE_TEAM_ID/)
   const steps = jobs.package.steps
   const { env } = steps.find(step => step.name === 'Require signing credentials')
   for (const [name, [source]] of Object.values(credentials).flatMap(Object.entries)) {
-    const [, key] = source.split(' ')
-    assert.ok(env[name].includes(`secrets.${key}`), name)
+    const [kind, key] = source.split(' ')
+    const expected = kind === 'variable' ? `vars.${key}` : `secrets.${key}`
+    assert.ok(env[name].includes(expected), name)
   }
+  assert.match(workflow, /secrets\.AZURE_SIGNER_NAME/)
+  assert.match(workflow, /azure\/login@/)
+  assert.match(workflow, /azure\/artifact-signing-action@/)
+  assert.match(workflow, /file-digest: SHA256/)
+  assert.match(workflow, /timestamp-rfc3161: http:\/\/timestamp\.acs\.microsoft\.com/)
+  assert.match(workflow, /timestamp-digest: SHA256/)
   for (const step of steps.filter(step => step.run?.includes('build:signed'))) {
     assert.match(step.if, /env\.SIGN == 'true'/)
     assert.deepEqual(step.env, env)
@@ -85,8 +101,18 @@ test('the release workflow signs every non-PR build and supplies every credentia
   const installer = steps.find(step => step.name === 'Package, sign and verify the Windows installer')
   assert.ok(steps.indexOf(pin) < steps.indexOf(installer))
   assert.match(pin.run, /pin-publisher dist\/win-unpacked\/resources\/app-update\.yml/)
+  assert.match(pin.run, /Get-AuthenticodeSignature/)
   assert.match(uploaded, /blasto-release-key\.asc/)
   assert.match(jobs.checksums.steps.find(step => step.uses === 'actions/upload-artifact@v4').with.path, /SHA256SUMS\.asc/)
+  assert.match(signing, /codesign', \['--verify', '--deep', '--strict'/)
+  assert.match(signing, /stapler', 'staple'/)
+  assert.match(signing, /stapler', 'validate'/)
+  assert.match(signing, /spctl', \['--assess'/)
+  assert.match(signing, /notarytool/)
+  assert.match(docs, /MACOS_CERTIFICATE_P12/)
+  assert.match(docs, /APPLE_TEAM_ID/)
+  assert.match(docs, /AZURE_SIGNER_NAME/)
+  assert.doesNotMatch(docs, /\u2014/)
 })
 
 test('Linux packages get verifiable GPG signatures', { skip: process.platform !== 'linux' || spawnSync('gpg', ['--version']).error }, () => {
