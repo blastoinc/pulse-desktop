@@ -40,7 +40,7 @@ You need a paid [Apple Developer Program](https://developer.apple.com/programs/)
 6. Paste the full `.p8` text into secret `APPLE_API_KEY_P8`. Copy the Key ID into variable `APPLE_API_KEY_ID`, the Issuer ID into variable `APPLE_API_ISSUER_ID` and the Team ID into variable `APPLE_TEAM_ID`.
 7. Keep an offline backup of the `.p12` and `.p8` files and delete other copies.
 
-The build signs the arm64 and x64 apps with Developer ID, the hardened runtime and a secure timestamp. It notarizes each app with `notarytool` and the App Store Connect API key, then staples the ticket to the `.app`. It signs, notarizes and staples each `.dmg` the same way. The job then checks `codesign --verify --deep --strict`, `xcrun stapler validate` on the `.app` and the `.dmg`, and `spctl --assess`. ZIP packages keep the stapled app for updates.
+The build signs the arm64 and x64 apps with Developer ID, the hardened runtime and a secure timestamp. It notarizes each app with `notarytool` and the App Store Connect API key, then staples the ticket to the `.app` before the ZIP and DMG packages are created. It signs each `.dmg` with the same Developer ID identity and a secure timestamp, notarizes the disk image and staples that ticket too. After electron-builder writes `latest-mac.yml`, the build refreshes the ZIP and DMG checksums. The job then checks `codesign --verify --deep --strict`, `xcrun stapler validate` on the `.app` and the `.dmg`, and `spctl --assess`. ZIP packages keep the stapled app for updates.
 
 ## Linux: GPG
 

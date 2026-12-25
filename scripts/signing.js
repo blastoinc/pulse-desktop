@@ -1,5 +1,5 @@
 const { execFileSync, spawnSync } = require('node:child_process')
-const { createHash } = require('node:crypto')
+const { createHash, randomBytes } = require('node:crypto')
 const { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } = require('node:fs')
 const { parse, stringify } = require('yaml')
 const { tmpdir } = require('node:os')
@@ -43,6 +43,33 @@ function check(env = process.env, platform = process.platform) {
   if (problems.length) throw Error(`Signing is on, but credentials are incomplete. See docs/CODE_SIGNING.md.\n${problems.join('\n')}`)
 }
 
+function security(...args) {
+  return execFileSync('security', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+}
+
+function installMacKeychain(env) {
+  const dir = mkdtempSync(join(tmpdir(), 'blasto-mac-sign-'))
+  const certificate = join(dir, 'certificate.p12')
+  writeFileSync(certificate, Buffer.from((env.MACOS_CERTIFICATE_P12 || '').replace(/\s+/g, ''), 'base64'), { mode: 0o600 })
+  const keychain = join(dir, 'signing.keychain-db')
+  const password = randomBytes(32).toString('hex')
+  security('create-keychain', '-p', password, keychain)
+  security('unlock-keychain', '-p', password, keychain)
+  security('set-keychain-settings', keychain)
+  const listed = security('list-keychains', '-d', 'user').split('\n').map(line => line.trim().replace(/^"|"$/g, '')).filter(Boolean)
+  security('list-keychains', '-d', 'user', '-s', keychain, ...listed)
+  security('import', certificate, '-k', keychain, '-P', env.MACOS_CERTIFICATE_PASSWORD, '-T', '/usr/bin/codesign')
+  security('set-key-partition-list', '-S', 'apple-tool:,apple:', '-s', '-k', password, keychain)
+  process.env.BLASTO_MAC_KEYCHAIN = keychain
+}
+
+function removeMacKeychain() {
+  const keychain = process.env.BLASTO_MAC_KEYCHAIN
+  if (!keychain) return
+  try { execFileSync('security', ['delete-keychain', keychain], { stdio: 'ignore' }) } catch {}
+  delete process.env.BLASTO_MAC_KEYCHAIN
+}
+
 function prepare(env = process.env, platform = process.platform) {
   if (platform !== 'darwin') return env
   const key = env.APPLE_API_KEY_P8 || ''
@@ -58,6 +85,8 @@ function prepare(env = process.env, platform = process.platform) {
     APPLE_API_ISSUER: env.APPLE_API_ISSUER_ID,
     APPLE_TEAM_ID: env.APPLE_TEAM_ID
   })
+  // electron-builder deletes its temporary keychain before afterAllArtifactBuild.
+  if (process.platform === 'darwin') installMacKeychain(env)
   return env
 }
 
@@ -170,6 +199,13 @@ function macIdentity(app) {
   return authority[1]
 }
 
+function stapleSignedMacApps({ appOutDir, electronPlatformName }) {
+  if (electronPlatformName !== 'darwin') return
+  const apps = readdirSync(appOutDir).filter(name => name.endsWith('.app')).map(name => join(appOutDir, name))
+  if (!apps.length) throw Error('No macOS app was found to staple.')
+  for (const app of apps) execFileSync('xcrun', ['stapler', 'staple', app], { stdio: 'inherit' })
+}
+
 function notarizeMac(file) {
   const key = process.env.APPLE_API_KEY
   const keyId = process.env.APPLE_API_KEY_ID
@@ -227,18 +263,23 @@ async function finishMac(outDir) {
   const dmgs = macDmgs(outDir)
   if (!dmgs.length) throw Error('No macOS disk images were found to verify.')
   const identity = macIdentity(apps[0])
-  for (const app of apps) {
-    execFileSync('xcrun', ['stapler', 'staple', app], { stdio: 'inherit' })
+  const keychain = process.env.BLASTO_MAC_KEYCHAIN
+  if (!keychain) throw Error('The macOS signing keychain is missing.')
+  try {
+    for (const app of apps) {
+      execFileSync('xcrun', ['stapler', 'staple', app], { stdio: 'inherit' })
+    }
+    for (const dmg of dmgs) {
+      execFileSync('codesign', ['--force', '--timestamp', '--keychain', keychain, '--sign', identity, dmg], { stdio: 'inherit' })
+      notarizeMac(dmg)
+      execFileSync('xcrun', ['stapler', 'staple', dmg], { stdio: 'inherit' })
+      await rebuildBlockmap(dmg)
+    }
+    for (const app of apps) verifyMacTarget(app, { app: true })
+    for (const dmg of dmgs) verifyMacTarget(dmg, { app: false })
+  } finally {
+    removeMacKeychain()
   }
-  for (const dmg of dmgs) {
-    execFileSync('codesign', ['--force', '--timestamp', '--sign', identity, dmg], { stdio: 'inherit' })
-    notarizeMac(dmg)
-    execFileSync('xcrun', ['stapler', 'staple', dmg], { stdio: 'inherit' })
-    await rebuildBlockmap(dmg)
-  }
-  refreshMacMetadata(outDir)
-  for (const app of apps) verifyMacTarget(app, { app: true })
-  for (const dmg of dmgs) verifyMacTarget(dmg, { app: false })
 }
 
 function pinUpdatePublisher(file, name) {
@@ -268,7 +309,7 @@ async function finish({ outDir, artifactPaths }) {
   return []
 }
 
-module.exports = { check, credentials, finish, pinUpdatePublisher, prepare, signLinux, signWindows, writeChecksums, writePublicKey }
+module.exports = { check, credentials, finish, pinUpdatePublisher, prepare, refreshMacMetadata, signLinux, signWindows, stapleSignedMacApps, writeChecksums, writePublicKey }
 
 if (require.main === module) {
   try {
@@ -277,6 +318,8 @@ if (require.main === module) {
       writeChecksums(process.argv[3] || 'dist')
     } else if (process.argv[2] === 'pin-publisher') {
       pinUpdatePublisher(process.argv[3], process.argv[4] || process.env.AZURE_SIGNER_NAME)
+    } else if (process.argv[2] === 'refresh-mac') {
+      refreshMacMetadata(process.argv[3] || 'dist')
     } else check()
   } catch (error) {
     console.error(error.message)

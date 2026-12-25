@@ -50,6 +50,7 @@ test('signed packaging refuses unsigned output', () => {
   }
   assert.equal(signed(null, valid.darwin, 'darwin').mac.notarize, true)
   assert.equal(signed(null, valid.darwin, 'darwin').mac.hardenedRuntime, true)
+  assert.equal(typeof signed(null, valid.darwin, 'darwin').afterSign, 'function')
   const { signtoolOptions } = signed(null, { ...valid.win32, AZURE_SIGNER_NAME: 'Blasto Inc' }, 'win32').win
   assert.equal(typeof signtoolOptions.sign, 'function')
   assert.equal(signtoolOptions.publisherName, 'Blasto Inc')
@@ -109,6 +110,9 @@ test('the release workflow signs every non-PR build and supplies every credentia
   assert.match(signing, /stapler', 'validate'/)
   assert.match(signing, /spctl', \['--assess'/)
   assert.match(signing, /notarytool/)
+  assert.match(signing, /BLASTO_MAC_KEYCHAIN/)
+  assert.match(signing, /refresh-mac/)
+  assert.match(require('../package.json').scripts['build:signed'], /signing\.js refresh-mac dist/)
   assert.match(docs, /MACOS_CERTIFICATE_P12/)
   assert.match(docs, /APPLE_TEAM_ID/)
   assert.match(docs, /AZURE_SIGNER_NAME/)

@@ -1,7 +1,7 @@
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { parse } = require('yaml')
-const { check, finish, prepare, signWindows } = require('./scripts/signing')
+const { check, finish, prepare, signWindows, stapleSignedMacApps } = require('./scripts/signing')
 
 module.exports = (_request, env = process.env, platform = process.platform) => {
   check(env, platform)
@@ -13,6 +13,7 @@ module.exports = (_request, env = process.env, platform = process.platform) => {
   return {
     ...config,
     forceCodeSigning: !appOnly,
+    afterSign: platform === 'darwin' ? stapleSignedMacApps : undefined,
     afterAllArtifactBuild: appOnly ? undefined : finish,
     mac: { ...config.mac, type: 'distribution', hardenedRuntime: true, notarize: true },
     win: {
