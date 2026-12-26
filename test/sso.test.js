@@ -68,7 +68,8 @@ function manager(core, options = {}) {
   state.sso = ssoManager({
     workspace: () => state.workspace, settings: () => migrate({}), locale: () => i18n('en'), request: core.request,
     open: async url => { state.launched.push(new URL(url)) }, changed() {}, done: finished,
-    vault: { read: () => options.session ?? null, save: value => state.saved.push(value) }
+    vault: { read: () => options.session ?? null, save: value => state.saved.push(value) },
+    ...options.hooks
   })
   return state
 }
@@ -296,6 +297,80 @@ test('sign-out ends the Core session and always drops the tokens', async () => {
     assert.equal(await failing.sso.signOut(), false)
     assert.equal(failing.sso.token(), null)
   }
+})
+
+const shared = (tokens, patch) => ({
+  baseUrl: origin, coreUrl: issuer, email: 'owner@example.org', subject: 'owner', ...patch,
+  tokens: { accessToken: 'shared', refreshToken: 'shared-refresh', expiresAt: 0, ...tokens }
+})
+
+test('each session change names its reason once the new session is in place', async () => {
+  const events = []
+  let state
+  const hooks = { sessionChanged: (next, reason, previous) => events.push([reason, next?.access, previous?.access, state.sso.snapshot()?.access]) }
+  state = manager(servers(), { session: saved({ expires: 0 }), hooks })
+  assert.equal(await state.sso.token(), 'access1')
+  assert.equal(await state.sso.adopt(shared({ expiresAt: Date.now() + 300000 })), true)
+  state.sso.forget()
+  assert.deepEqual(events, [
+    ['renewed', 'access1', 'old', 'access1'], ['restored', 'shared', 'access1', 'shared'], ['left', undefined, 'shared', undefined]
+  ])
+  events.length = 0
+  const refused = servers({ [issuer + '/token']: () => ({ status: 400, data: { error: 'invalid_grant' } }) })
+  state = manager(refused, { session: saved({ expires: 0 }), hooks })
+  assert.equal(await state.sso.token(), null)
+  assert.deepEqual(events, [['ended', undefined, 'old', undefined]])
+})
+
+test('a renewal keeps profile details that Core leaves out', async () => {
+  const { sso } = manager(servers(), { session: saved({ expires: 0, email: 'owner@example.org', displayName: 'Owner' }) })
+  assert.equal(await sso.token(), 'access1')
+  assert.deepEqual([sso.snapshot().email, sso.snapshot().displayName], ['owner@example.org', 'Owner'])
+})
+
+test('newer tokens from another Blasto app are used before renewing', async () => {
+  const fresh = { access: 'theirs', refresh: 'their-refresh', idToken: 'their-id', expires: Date.now() + 300000, clientId: 'vibe-desktop' }
+  const core = servers()
+  const early = manager(core, { session: saved({ expires: 0 }), hooks: { newer: () => fresh } })
+  assert.equal(await early.sso.token(), 'theirs')
+  assert.equal(core.count(issuer + '/token'), 0)
+  assert.equal(early.sso.snapshot().clientId, 'vibe-desktop')
+  // The other app renewed while this request was on its way, so Core refused the used token.
+  let asked = 0
+  const refused = servers({ [issuer + '/token']: () => ({ status: 400, data: { error: 'invalid_grant' } }) })
+  const late = manager(refused, { session: saved({ expires: 0 }), hooks: { newer: () => asked++ ? fresh : undefined } })
+  assert.equal(await late.sso.token(), 'theirs')
+})
+
+test('a saved account renews with the client that owns its tokens', async () => {
+  for (const [account, client] of [
+    [shared({}, { clientId: 'vibe-desktop' }), 'vibe-desktop'],
+    [shared({ idToken: idToken({ aud: 'bots-desktop', azp: 'bots-desktop' }) }), 'bots-desktop'],
+    [shared({ accessToken: idToken({ aud: 'forge-desktop' }) }), 'forge-desktop'],
+    [shared(), clientId]
+  ]) {
+    let sent
+    const core = servers({ [issuer + '/token']: (_, fields) => {
+      sent = fields
+      return { status: 200, data: { access_token: 'a', refresh_token: 'b', token_type: 'Bearer', expires_in: 300,
+        id_token: idToken({ iss: issuer, aud: client, azp: client, sub: 'owner', exp: Date.now() / 1000 + 300 }) } }
+    } })
+    const { sso } = manager(core)
+    assert.equal(await sso.adopt(account), true, client)
+    assert.equal(sent.client_id, client)
+    assert.equal(sso.snapshot().clientId, client)
+  }
+})
+
+test('sessions without an ID token and other saved accounts end at Core', async () => {
+  const core = servers({ [issuer + '/revoke']: () => ({ status: 200, data: { ok: true } }) })
+  const { sso } = manager(core, { session: saved({ idToken: '' }) })
+  assert.equal(await sso.signOut(), true)
+  assert.equal(await sso.endSession(shared()), true)
+  assert.deepEqual(core.calls, [[issuer + '/revoke', { token: 'old' }], [issuer + '/revoke', { token: 'shared' }]])
+  assert.equal(await sso.endSession(shared({}, { coreUrl: '' })), false)
+  const failing = manager(servers({ [issuer + '/revoke']: () => ({ status: 503 }) }))
+  assert.equal(await failing.sso.endSession(shared()), false)
 })
 
 test('tokens belong to the workspace that they were issued for', async () => {

@@ -41,6 +41,24 @@ test('QR matrices keep finder patterns and encode the login payload', () => {
   }
 })
 
+test('QR format bits name the mask in the order that scanners read', () => {
+  // Published format strings for error correction level M and masks 0 to 7, most significant bit first.
+  const known = ['101010000010010', '101000100100101', '101111001111100', '101101101001011',
+    '100010111111001', '100000011001110', '100111110010111', '100101010100000']
+  for (const text of [qrPayload('https://core.team.example', 'approve', 'challenge-1'),
+    qrPayload('https://core.customer-self-hosted.example', 'approve', 'challenge-identifier-01')]) {
+    const modules = encode(text)
+    const size = modules.length
+    const bits = cells => cells.map(([row, col]) => modules[row][col] ? '1' : '0').join('')
+    const first = bits([[8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+      [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]])
+    const second = bits([...Array.from({ length: 7 }, (_, i) => [size - 1 - i, 8]),
+      ...Array.from({ length: 8 }, (_, i) => [8, size - 8 + i])])
+    assert.ok(known.includes(first), first)
+    assert.equal(second, first)
+  }
+})
+
 test('approve mode creates a challenge, polls with the poll token and reads approved tokens', async () => {
   const calls = []
   const client = createQrClient({
@@ -76,6 +94,43 @@ test('approve mode creates a challenge, polls with the poll token and reads appr
   assert.equal(session.email, 'chris@example.org')
   assert.equal(session.sub, 'user-1')
   assert.equal(calls.length, 2)
+})
+
+test('QR sign-in reads the replies that Core sends and asks for tokens of this app', async () => {
+  const jwt = claims => ['e30', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'x'].join('.')
+  const access = jwt({ sub: 'user-1', email: 'chris@example.org', azp: 'pulse-desktop' })
+  const expiresAt = '2030-01-01T00:00:00Z'
+  const asked = []
+  const client = createQrClient({
+    coreUrl: 'https://core.team.example', clientId: 'pulse-desktop', accessToken: 'access-token',
+    request: async (url, options) => {
+      asked.push(url)
+      if (options.method === 'GET') {
+        return { status: 200, data: { status: 'approved', email: 'chris@example.org', displayName: 'Chris',
+          tokens: { accessToken: access, refreshToken: 'refresh-token', expiresAt } } }
+      }
+      return { status: 200, data: options.body.mode === 'link'
+        ? { challengeId: 'challenge-2', expiresAt, qrUri: 'blasto://qr-login?v=1&core=https%3A%2F%2Fcore.team.example&mode=link&code=link-code-2' }
+        : { challengeId: 'challenge-1', pollToken: 'poll-token-1', expiresAt } }
+    }
+  })
+  assert.equal((await client.create('link')).payload, qrPayload('https://core.team.example', 'link', 'link-code-2'))
+  const challenge = await client.create('approve')
+  assert.equal(challenge.expiresAt, Date.parse(expiresAt))
+  const session = sessionFromApproval(await client.status(challenge), 'https://pulse.team.example', 'https://core.team.example')
+  assert.equal(new URL(asked.at(-1)).searchParams.get('clientId'), 'pulse-desktop')
+  assert.deepEqual([session.access, session.refresh, session.sub, session.displayName, session.expires],
+    [access, 'refresh-token', 'user-1', 'Chris', Date.parse(expiresAt)])
+})
+
+test('another way to sign in cancels a QR code that is still loading', () => {
+  const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
+  const body = name => main.slice(main.indexOf('async function ' + name), main.indexOf('\n}\n', main.indexOf('async function ' + name)))
+  for (const name of ['passwordLogin', 'switchAccount', 'leave']) assert.match(body(name), /stopQr\(\)/, name)
+  assert.match(main.slice(main.indexOf("handle('desktop:connect'"), main.indexOf("handle('desktop:qr-start'")), /stopQr\(\)/)
+  const start = body('startApproveQr')
+  assert.ok(start.indexOf('const ticket = qrFlow') < start.indexOf('await probe'))
+  assert.match(start, /await probe\(base\)\n  if \(ticket !== qrFlow\) return \{ cancelled: true \}/)
 })
 
 test('link mode creates a device code and sends the current access token', async () => {

@@ -228,7 +228,7 @@ function drawFormat(modules, mask) {
     [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]
   ]
   for (let i = 0; i < 15; i++) {
-    const bit = ((bits >>> (14 - i)) & 1) === 1
+    const bit = ((bits >>> i) & 1) === 1
     const [x, y] = positions[i]
     modules[y][x] = bit
     if (i < 8) modules[8][size - 1 - i] = bit

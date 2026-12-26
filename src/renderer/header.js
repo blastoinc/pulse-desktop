@@ -72,6 +72,7 @@ function paintQr(host, modules) {
 async function showLinkQr() {
   if (!accountPanel) return
   const result = await api.startLinkQr().catch(() => ({ error: 'qrFailed' }))
+  if (result?.cancelled || !accountPanel) return
   accountPanel.replaceChildren()
   const title = element('h2', {}, strings.linkQr)
   const hint = element('p', {}, strings.linkQrHint)

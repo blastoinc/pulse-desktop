@@ -7,7 +7,7 @@ const { canvas, read: readProfileTheme, write: writeProfileTheme } = require('./
 const { authFlows, parseAuthCallback } = require('./auth')
 const { downloads } = require('./downloads')
 const { preferences, workspaceOrigin, external, within, guard, normalizeBlastoUrl, loginOrigin } = require('./security')
-const { loginPath, createRequest, ssoManager, discoverCore } = require('./sso')
+const { loginPath, createRequest, ssoManager, discoverCore, tokenClient } = require('./sso')
 const { createQrClient, createCoreRequest, sessionFromApproval } = require('./qr')
 const { createStore, createVault, languages, themes } = require('./store')
 const { createAccountStore } = require('./accounts')
@@ -34,6 +34,7 @@ let win, store, tray, update, safe, quitting, pending, checked, accounts
 let status = 'offline'
 let addingAccount = false
 let restoring = false
+let signingOut = false
 let attempt = 0
 let qrFlow = 0
 let qrChallenge
@@ -221,18 +222,21 @@ async function signIn(transport) {
   return true
 }
 
-async function signOut() {
+/** Ends the current session and the Core sessions of these saved accounts. False means that one was not confirmed. */
+async function signOut(saved) {
   const source = ssoWorkspace()
-  if (!source) return
+  const current = sso.snapshot()
   switcher.clear()
   // The first call drops the token at once, so the second ends a session made in this window.
-  const results = await Promise.all([sso.signOut(), isolated.fetch(source + '/api/auth/logout', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-    redirect: 'error', credentials: 'include', signal: AbortSignal.timeout(10000)
-  }).then(response => response.ok, () => false)])
-  if (source !== ssoWorkspace()) return
-  visit('/')
-  if (results.includes(false)) ssoMessage('ssoSignOutFailed')
+  const results = await Promise.all([
+    sso.signOut(),
+    source ? isolated.fetch(source + '/api/auth/logout', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      redirect: 'error', credentials: 'include', signal: AbortSignal.timeout(10000)
+    }).then(response => response.ok, () => false) : true,
+    ...saved.filter(account => !sameAccount(current, account)).map(sso.endSession)
+  ])
+  return !results.includes(false)
 }
 
 function receive(url) {
@@ -404,21 +408,23 @@ async function coreFor(base) {
 async function startApproveQr(workspace) {
   const base = normalizeBlastoUrl(workspace)
   if (!base) return { error: 'invalid' }
-  store.remember(workspace)
-  const probeResult = await probe(base)
-  if (!probeResult.online) return { error: 'offline' }
+  // Taken before the first wait, so another way to sign in also cancels a code that is still loading.
   stopQr()
   const ticket = qrFlow
+  store.remember(workspace)
+  const probeResult = await probe(base)
+  if (ticket !== qrFlow) return { cancelled: true }
+  if (!probeResult.online) return { error: 'offline' }
   try {
     const issuer = await coreFor(base)
-    const client = createQrClient({ request: coreRequest(), coreUrl: issuer })
+    const client = createQrClient({ request: coreRequest(), coreUrl: issuer, clientId: config().ssoClientId })
     const challenge = await client.create('approve')
-    if (ticket !== qrFlow) return { error: 'qrFailed' }
+    if (ticket !== qrFlow) return { cancelled: true }
     qrChallenge = { ...challenge, client, workspace: base }
     pollApproveQr(ticket)
     return { modules: challenge.modules, expiresAt: challenge.expiresAt, payload: challenge.payload }
   } catch {
-    return { error: 'qrFailed' }
+    return ticket === qrFlow ? { error: 'qrFailed' } : { cancelled: true }
   }
 }
 
@@ -469,15 +475,15 @@ async function startLinkQr() {
   const issuer = session?.issuer || accounts?.active()?.coreUrl
   if (!issuer) return { error: 'qrFailed' }
   stopQr()
+  const ticket = qrFlow
   try {
-    const client = createQrClient({
-      request: coreRequest(), coreUrl: issuer, accessToken: session?.access || await sso.token()
-    })
+    const client = createQrClient({ request: coreRequest(), coreUrl: issuer, accessToken: await sso.token() })
     const challenge = await client.create('link')
+    if (ticket !== qrFlow) return { cancelled: true }
     qrChallenge = { ...challenge, client }
     return { modules: challenge.modules, expiresAt: challenge.expiresAt, payload: challenge.payload }
   } catch {
-    return { error: 'qrFailed' }
+    return ticket === qrFlow ? { error: 'qrFailed' } : { cancelled: true }
   }
 }
 
@@ -486,6 +492,7 @@ async function passwordLogin(payload) {
   const username = typeof payload?.username === 'string' ? payload.username.trim() : ''
   const password = typeof payload?.password === 'string' ? payload.password : ''
   if (!base || !username || !password || username.length > 320 || password.length > 1024) return { error: 'invalid' }
+  stopQr()
   store.remember(payload.workspace)
   const result = await probe(base)
   if (!result.online) return { error: 'offline' }
@@ -509,12 +516,17 @@ async function passwordLogin(payload) {
   return state()
 }
 
-async function persistAccount() {
-  const session = sso?.snapshot()
-  if (!session || !accounts) return
+async function persistAccount(options) {
+  const workspace = sso?.snapshot()?.workspace
+  if (!workspace || !accounts) return
+  const cookie = await sessionCookie(workspace)
+  // The person may have signed out or switched while the cookie was read.
+  const session = sso.snapshot()
+  if (session?.workspace !== workspace) return
   accounts.upsert({
     baseUrl: session.workspace,
     coreUrl: session.issuer,
+    clientId: session.clientId,
     email: session.email,
     subject: session.sub,
     displayName: session.displayName,
@@ -524,10 +536,36 @@ async function persistAccount() {
       refreshToken: session.refresh,
       expiresAt: session.expires,
       idToken: session.idToken,
-      sessionCookie: await sessionCookie(session.workspace)
+      sessionCookie: cookie
     }
-  })
+  }, options)
   header?.update()
+}
+
+/** Keeps the saved account in step with the session, so every Blasto app can use its newest tokens. */
+function sessionChanged(next, reason, previous) {
+  if (reason === 'signedIn') persistAccount().catch(() => {})
+  else if (reason === 'renewed') persistAccount({ activate: false }).catch(() => {})
+  else if (reason === 'ended' && previous && accounts) {
+    try {
+      const account = accounts.all().find(item => sameAccount(previous, item))
+      // Another app may already have a new session for this account. Only the ended one goes.
+      if (account) accounts.remove(account.id, previous.refresh)
+    } catch {}
+    header?.update()
+  }
+}
+
+function newerTokens(active) {
+  try {
+    const account = accounts?.all().find(item => sameAccount(active, item))
+    const { accessToken, refreshToken, idToken, expiresAt } = account?.tokens || {}
+    if (!refreshToken || refreshToken === active.refresh || !(expiresAt > active.expires)) return
+    return {
+      access: accessToken, refresh: refreshToken, idToken: idToken || '', expires: expiresAt,
+      clientId: tokenClient(account, active.clientId)
+    }
+  } catch {}
 }
 
 function sameAccount(session, account) {
@@ -547,7 +585,7 @@ async function restoreCookie(account) {
 }
 
 async function restoreSharedAccount(force = false) {
-  if (!accounts || restoring || addingAccount || safe) return
+  if (!accounts || restoring || signingOut || addingAccount || safe) return
   const account = accounts.active()
   if (!account) {
     if (sso?.snapshot()) {
@@ -574,32 +612,45 @@ async function restoreSharedAccount(force = false) {
 
 async function switchAccount(id) {
   if (typeof id !== 'string' || !accounts.setActive(id)) return false
+  stopQr()
   addingAccount = false
   await restoreSharedAccount(true)
   return true
 }
 
 function addAccount() {
+  stopQr()
   addingAccount = true
   visit()
   showShell('welcome')
 }
 
-async function signOutCurrent() {
-  const active = accounts?.active()
-  await signOut()
-  if (active) accounts.remove(active.id)
-  const next = accounts?.active()
-  if (next) return restoreSharedAccount(true)
-  store.save({ configured: false })
-  showShell('welcome')
+function signOutCurrent() {
+  return leave(() => {
+    const active = accounts?.active()
+    if (active) accounts.remove(active.id)
+    return active ? [active] : []
+  })
 }
 
-async function signOutEveryAccount() {
-  await signOut()
-  accounts?.clear()
-  store.save({ configured: false })
-  showShell('welcome')
+function signOutEveryAccount() {
+  return leave(() => accounts?.clear() || [])
+}
+
+/** Removes saved accounts, ends their sessions, then opens the next account or the sign-in page. */
+async function leave(removeSaved) {
+  if (signingOut) return
+  signingOut = true
+  let confirmed
+  stopQr()
+  try { confirmed = await signOut(removeSaved()) }
+  finally { signingOut = false }
+  if (accounts?.active()) await restoreSharedAccount(true)
+  else {
+    store.save({ configured: false })
+    showShell('welcome')
+  }
+  if (!confirmed) ssoMessage('ssoSignOutFailed')
 }
 
 function handle(channel, callback) {
@@ -695,6 +746,7 @@ function bind() {
     const { workspace, vibe, core } = payload || {}
     const base = normalizeBlastoUrl(workspace)
     if (!base) return { error: 'invalid' }
+    stopQr()
     store.remember(workspace)
     const vibeOrigin = vibe ? (normalizeBlastoUrl(vibe) || loginOrigin(vibe) || workspaceOrigin(vibe)) : ''
     if (vibe && !vibeOrigin) return { error: 'invalid' }
@@ -772,15 +824,10 @@ else {
     sso = ssoManager({
       workspace: ssoWorkspace, settings: config, locale, open, request: createRequest(electron.net), changed: refresh,
       vault: createVault(path.join(app.getPath('userData'), 'core-session'), electron.safeStorage),
-      accountChanged: () => {
-        switcher.clear()
-        persistAccount().catch(() => {})
-      },
+      accountChanged: () => switcher.clear(), sessionChanged, newer: newerTokens,
       done(ok) {
-        if (ok) {
-          persistAccount().catch(() => {})
-          visit('/')
-        } else ssoMessage('ssoFailed')
+        if (ok) visit('/')
+        else ssoMessage('ssoFailed')
       }
     })
     syncHeaders(isolated, () => config().workspace, () => lastLanguage || locale().language, sso.token)

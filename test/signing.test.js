@@ -79,7 +79,10 @@ test('the release workflow signs every non-PR build and supplies every credentia
   assert.doesNotMatch(workflow, /secrets\.AZURE_CLIENT_ID|secrets\.AZURE_TENANT_ID|secrets\.AZURE_SUBSCRIPTION_ID|secrets\.AZURE_SIGNING_ENDPOINT|secrets\.AZURE_SIGNING_ACCOUNT|secrets\.AZURE_CERTIFICATE_PROFILE/)
   assert.doesNotMatch(workflow, /secrets\.APPLE_API_KEY_ID|secrets\.APPLE_API_ISSUER_ID|secrets\.APPLE_TEAM_ID/)
   const steps = jobs.package.steps
-  const { env } = steps.find(step => step.name === 'Require signing credentials')
+  const install = steps.find(step => step.run === 'npm install --no-audit --no-fund')
+  const requireSigning = steps.find(step => step.name === 'Require signing credentials')
+  assert.ok(steps.indexOf(install) < steps.indexOf(requireSigning))
+  const { env } = requireSigning
   for (const [name, [source]] of Object.values(credentials).flatMap(Object.entries)) {
     const [kind, key] = source.split(' ')
     const expected = kind === 'variable' ? `vars.${key}` : `secrets.${key}`
@@ -96,7 +99,11 @@ test('the release workflow signs every non-PR build and supplies every credentia
     assert.deepEqual(step.env, env)
   }
   assert.equal(jobs.checksums.if, "github.event_name != 'pull_request'")
-  assert.match(jobs.checksums.steps.find(step => step.name === 'Write and sign SHA256SUMS').run, /signing\.js checksums/)
+  const checksumSteps = jobs.checksums.steps
+  const checksumInstall = checksumSteps.find(step => step.run === 'npm install --no-audit --no-fund')
+  const writeChecksums = checksumSteps.find(step => step.name === 'Write and sign SHA256SUMS')
+  assert.ok(checksumSteps.indexOf(checksumInstall) < checksumSteps.indexOf(writeChecksums))
+  assert.match(writeChecksums.run, /signing\.js checksums/)
   const uploaded = steps.find(step => step.uses === 'actions/upload-artifact@v4').with.path
   const pin = steps.find(step => step.name === 'Pin the Windows update publisher')
   const installer = steps.find(step => step.name === 'Package, sign and verify the Windows installer')

@@ -22,6 +22,15 @@ function stamp(value) {
   return Date.now() + 120000
 }
 
+/** Core returns a link code inside its QR address, not as a field of its own. */
+function linkCode(data) {
+  try {
+    const url = new URL(pick(data, ['qrUri', 'qr_uri']))
+    if (url.protocol === 'blasto:') return url.searchParams.get('code') || ''
+  } catch {}
+  return ''
+}
+
 function pick(data, names) {
   for (const name of names) {
     if (typeof data?.[name] === 'string' && data[name]) return data[name]
@@ -65,7 +74,7 @@ function sessionFromApproval(data, workspace, coreUrl) {
   return {
     workspace, issuer: origin(coreUrl),
     access, refresh: refresh || null, idToken,
-    expires: Number(tokens.expiresAt ?? tokens.expires) || (expiresIn > 0 ? Date.now() + expiresIn * 1000 : Date.now() + 300000),
+    expires: expiresIn > 0 ? Date.now() + expiresIn * 1000 : stamp(tokens.expiresAt ?? tokens.expires_at ?? tokens.expires),
     email,
     displayName: pick(user, ['displayName', 'name']) || profile.displayName,
     avatarUrl: pick(user, ['avatarUrl', 'picture']) || profile.avatarUrl,
@@ -74,7 +83,7 @@ function sessionFromApproval(data, workspace, coreUrl) {
   }
 }
 
-function createQrClient({ request, coreUrl, accessToken }) {
+function createQrClient({ request, coreUrl, accessToken, clientId }) {
   const core = origin(coreUrl)
   if (!core) throw new TypeError('core')
 
@@ -86,7 +95,7 @@ function createQrClient({ request, coreUrl, accessToken }) {
     if (response.status < 200 || response.status >= 300 || !response.data) throw new Error('QR create failed')
     const challengeId = token(pick(response.data, ['challengeId', 'challenge_id', 'challenge']))
     const pollToken = token(pick(response.data, ['pollToken', 'poll_token']))
-    const code = token(pick(response.data, ['code', 'linkCode', 'link_code']))
+    const code = token(pick(response.data, ['code', 'linkCode', 'link_code']) || linkCode(response.data))
     const value = mode === 'approve' ? challengeId : code
     const payload = qrPayload(core, mode, value)
     if (!payload || (mode === 'approve' && !pollToken)) throw new Error('QR create failed')
@@ -99,7 +108,9 @@ function createQrClient({ request, coreUrl, accessToken }) {
 
   async function status(challenge) {
     if (!challenge?.challengeId || !challenge.pollToken) throw new TypeError('challenge')
-    const url = core + statusPath + '?challengeId=' + encodeURIComponent(challenge.challengeId)
+    const url = core + statusPath + '?challengeId=' + encodeURIComponent(challenge.challengeId) +
+      // Without its own client, Core issues tokens for another Blasto app, which Pulse then refuses.
+      (clientId ? '&clientId=' + encodeURIComponent(clientId) : '')
     const response = await request(url, {
       method: 'GET',
       headers: { Accept: 'application/json', 'X-QR-Poll-Token': challenge.pollToken }

@@ -150,6 +150,8 @@ async function startQr() {
   submit.disabled = true
   status(strings.checking, 'info')
   const result = await api.startQr(values().workspace)
+  // Another way to sign in replaced this code and now controls the button.
+  if (result?.cancelled) return
   submit.disabled = false
   submit.textContent = strings[failed ? 'retry' : 'ssoSignIn']
   if (result?.error) {
@@ -193,6 +195,8 @@ select('#qr-start').onclick = () => startQr()
 select('#qr-refresh').onclick = () => startQr()
 select('#qr-cancel').onclick = () => {
   hideQr()
+  status('')
+  submit.disabled = false
   api.cancelQr()
 }
 

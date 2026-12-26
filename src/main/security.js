@@ -30,7 +30,8 @@ function normalizeBlastoUrl(value) {
   if (typeof value !== 'string') return
   let text = value.trim()
   if (!text || text.length > 2048) return
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text)) text = 'https://' + text.replace(/^\/\//, '')
+  // A name followed by digits is a host and its port, such as team.example:8443.
+  if (!/^[a-z][a-z0-9+.-]*:(?!\d+(?:\/|$))/i.test(text)) text = 'https://' + text.replace(/^\/\//, '')
   try {
     const url = new URL(text)
     if (url.username || url.password || url.search || url.hash) return
