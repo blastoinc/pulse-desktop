@@ -365,6 +365,12 @@ test('a refused renewal waits while another app saves its tokens, but not for a 
   assert.deepEqual(reasons, ['ended', 'ended'])
 })
 
+test('a saved account that is no longer wanted is not opened', async () => {
+  const { sso } = manager(servers())
+  assert.equal(await sso.adopt(shared(), () => false), false)
+  assert.equal(sso.snapshot(), null)
+})
+
 test('an approved QR code replaces a browser sign-in that is still open', async () => {
   const { sso, launched } = manager(servers())
   assert.equal(await sso.signIn('protocol'), true)

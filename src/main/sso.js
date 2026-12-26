@@ -352,11 +352,11 @@ function ssoManager({
     return !!current()
   }
 
-  /** Restores a shared-account session for the current workspace. */
-  async function adopt(account) {
+  /** Restores a shared-account session for the current workspace, unless wanted turns false while Core answers. */
+  async function adopt(account, wanted = () => true) {
     if (!account || account.baseUrl !== workspace()) return false
     const core = await find(true)
-    if (!core) return false
+    if (!core || !wanted()) return false
     const next = {
       workspace: account.baseUrl,
       issuer: core.issuer,

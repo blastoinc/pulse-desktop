@@ -33,7 +33,7 @@ let workspaceContents, header, pendingOrigin
 let win, store, tray, update, safe, quitting, pending, checked, accounts
 let status = 'offline'
 let addingAccount = false
-let restoring = false
+let restoring, restoreAgain
 let signingOut = false
 let attempt = 0
 let qrFlow = 0
@@ -615,8 +615,25 @@ async function restoreCookie(account) {
   } catch {}
 }
 
-async function restoreSharedAccount(force = false) {
-  if (!accounts || restoring || signingOut || addingAccount || safe || (!force && usesLocalWorkspace())) return
+/** Opens the active saved account. A change that arrives meanwhile runs right after, so the last choice wins. */
+function restoreSharedAccount(force = false) {
+  if (restoring) {
+    restoreAgain = { force: force || Boolean(restoreAgain?.force) }
+    return restoring
+  }
+  restoring = (async () => {
+    for (let next = { force }; next; next = restoreAgain) {
+      restoreAgain = undefined
+      // Lets restoring be set before the first step can cause another change.
+      await null
+      await restoreOnce(next.force)
+    }
+  })().finally(() => { restoring = restoreAgain = undefined })
+  return restoring
+}
+
+async function restoreOnce(force) {
+  if (!accounts || signingOut || addingAccount || safe || (!force && usesLocalWorkspace())) return
   const account = accounts.active()
   if (!account) {
     if (config().accountsImported && sso?.snapshot()) {
@@ -629,16 +646,16 @@ async function restoreSharedAccount(force = false) {
   }
   const current = sso?.snapshot()
   if (!force && sameAccount(current, account) && config().workspace === account.baseUrl && status === 'online') return
-  restoring = true
-  try {
-    store.connect(account.baseUrl)
-    await connect(account.baseUrl, true)
-    await sso.find().catch(() => {})
-    await restoreCookie(account)
-    if (sso.enabled()) await sso.adopt(account)
-    if (sso.snapshot()) load(account.baseUrl + (pending || '/'))
-    header?.update()
-  } finally { restoring = false }
+  // The person may switch, add or sign out of an account while this one loads.
+  const wanted = () => !restoreAgain?.force && !signingOut && !addingAccount && accounts.active()?.id === account.id
+  store.connect(account.baseUrl)
+  await connect(account.baseUrl, true)
+  await sso.find().catch(() => {})
+  if (!wanted()) return
+  await restoreCookie(account)
+  if (sso.enabled()) await sso.adopt(account, wanted)
+  if (wanted() && sso.snapshot()) load(account.baseUrl + (pending || '/'))
+  header?.update()
 }
 
 async function switchAccount(id) {

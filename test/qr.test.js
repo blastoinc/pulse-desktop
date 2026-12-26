@@ -174,10 +174,35 @@ test('saved accounts do not replace a workspace that was opened without Core', (
   const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
   const body = name => main.slice(main.indexOf('function ' + name + '('), main.indexOf('\n}\n', main.indexOf('function ' + name + '(')))
   assert.match(body('passwordLogin'), /keepWorkspace\(\)/)
-  assert.match(body('restoreSharedAccount'), /!force && usesLocalWorkspace\(\)/)
+  assert.match(body('restoreOnce'), /!force && usesLocalWorkspace\(\)/)
   assert.match(main, /accounts\.active\(\) && !usesLocalWorkspace\(\)/)
   for (const name of ['passwordLogin', 'switchAccount', 'addAccount']) assert.match(body(name), /sso\.cancel\(\)/, name)
   // An older session is saved before the first window can treat an empty account file as a sign-out.
   assert.ok(main.indexOf('await importSession()') < main.indexOf('createWindow()\n    bind()'))
-  assert.match(body('restoreSharedAccount'), /config\(\)\.accountsImported && sso\?\.snapshot\(\)/)
+  assert.match(body('restoreOnce'), /config\(\)\.accountsImported && sso\?\.snapshot\(\)/)
+})
+
+test('an account change during a restoration runs right after it', async () => {
+  const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
+  const start = main.indexOf('function restoreSharedAccount(')
+  const source = main.slice(start, main.indexOf('\n}\n', start) + 3)
+  const runs = []
+  const waiting = []
+  const restore = new Function('restoreOnce', 'let restoring, restoreAgain\n' + source + '\nreturn restoreSharedAccount')(force => {
+    runs.push(force)
+    return new Promise(resolve => waiting.push(resolve))
+  })
+  const turn = () => new Promise(resolve => setImmediate(resolve))
+  const first = restore()
+  await turn()
+  restore(true)
+  restore()
+  waiting[0]()
+  await turn()
+  assert.deepEqual(runs, [false, true])
+  waiting[1]()
+  await first
+  restore()
+  await turn()
+  assert.deepEqual(runs, [false, true, false])
 })
