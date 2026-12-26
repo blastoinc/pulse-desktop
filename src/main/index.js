@@ -37,6 +37,7 @@ let restoring, restoreAgain
 let signingOut = false
 let attempt = 0
 let qrFlow = 0
+let loginFlow = 0
 let qrChallenge
 let qrTimer
 const coreRequest = () => createCoreRequest(electron.net)
@@ -371,17 +372,20 @@ async function connect(base, startup = false, core = false) {
 /** True while the person uses a workspace that they opened without a Core session. */
 const usesLocalWorkspace = () => config().configured && config().localWorkspace === config().workspace && !sso?.snapshot()
 
+/** True while a saved account must not open by itself. */
+const keepsAccountsClosed = () => usesLocalWorkspace() || config().accountsPaused
+
 /** Stays on a workspace that has no Core session to save, so a saved account does not replace it. */
 function keepWorkspace() {
   if (sso.snapshot()) return
-  store.save({ localWorkspace: config().workspace })
+  store.save({ localWorkspace: config().workspace, accountsPaused: false })
   addingAccount = false
   header?.update()
 }
 
 function accountState() {
   const { accounts: saved } = accounts?.list() || { accounts: [] }
-  return { accounts: saved, activeAccountId: usesLocalWorkspace() ? null : accounts?.active()?.id || null }
+  return { accounts: saved, activeAccountId: keepsAccountsClosed() ? null : accounts?.active()?.id || null }
 }
 
 function state() {
@@ -399,7 +403,9 @@ async function sessionCookie(base) {
   } catch { return '' }
 }
 
-function stopQr() {
+/** Ends the open QR code. Linking a device passes false, because it does not replace a sign-in. */
+function stopQr(replacesSignIn = true) {
+  if (replacesSignIn) loginFlow++
   qrFlow++
   qrChallenge = undefined
   clearTimeout(qrTimer)
@@ -429,7 +435,7 @@ async function startApproveQr(workspace) {
   if (!probeResult.online) return { error: 'offline' }
   try {
     const issuer = await coreFor(base)
-    const client = createQrClient({ request: coreRequest(), coreUrl: issuer, clientId: config().ssoClientId })
+    const client = createQrClient({ request: coreRequest(), coreUrl: issuer, clientId: store.clientFor(base) })
     const challenge = await client.create('approve')
     if (ticket !== qrFlow) return { cancelled: true }
     qrChallenge = { ...challenge, client, workspace: base }
@@ -486,7 +492,7 @@ async function startLinkQr() {
   const session = sso?.snapshot()
   const issuer = session?.issuer || accounts?.active()?.coreUrl
   if (!issuer) return { error: 'qrFailed' }
-  stopQr()
+  stopQr(false)
   const ticket = qrFlow
   try {
     const client = createQrClient({ request: coreRequest(), coreUrl: issuer, accessToken: await sso.token() })
@@ -504,22 +510,30 @@ async function passwordLogin(payload) {
   const username = typeof payload?.username === 'string' ? payload.username.trim() : ''
   const password = typeof payload?.password === 'string' ? payload.password : ''
   if (!base || !username || !password || username.length > 320 || password.length > 1024) return { error: 'invalid' }
+  // Every other way to sign in, switch or sign out moves loginFlow on, which also ends this attempt.
   stopQr()
+  const ticket = loginFlow
   sso.cancel()
   store.remember(payload.workspace)
   const result = await probe(base)
+  if (ticket !== loginFlow) return { cancelled: true }
   if (!result.online) return { error: 'offline' }
-  store.connect(base)
   try {
     const response = await isolated.fetch(base + '/api/auth/login', {
       method: 'POST', credentials: 'include', redirect: 'error', cache: 'no-store',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: {
+        Accept: 'application/json', 'Content-Type': 'application/json',
+        'Accept-Language': acceptLanguage(locale().language)
+      },
       body: JSON.stringify({ email: username, username, password })
     })
+    if (ticket !== loginFlow) return { cancelled: true }
     if (!response.ok) return { error: 'ssoFailed' }
   } catch {
-    return { error: 'offline' }
+    return ticket === loginFlow ? { error: 'offline' } : { cancelled: true }
   }
+  if (base !== config().workspace) switcher.clear(base)
+  store.connect(base)
   safe = false
   status = 'online'
   keepWorkspace()
@@ -555,7 +569,7 @@ async function persistAccount(options) {
   // Until the new account is saved, returning to the window must not reopen the previous one.
   if (options?.activate !== false) {
     addingAccount = false
-    store.save({ localWorkspace: null })
+    store.save({ localWorkspace: null, accountsPaused: false })
   }
   if (!config().accountsImported) store.save({ accountsImported: true })
   header?.update()
@@ -633,7 +647,7 @@ function restoreSharedAccount(force = false) {
 }
 
 async function restoreOnce(force) {
-  if (!accounts || signingOut || addingAccount || safe || (!force && usesLocalWorkspace())) return
+  if (!accounts || signingOut || addingAccount || safe || (!force && keepsAccountsClosed())) return
   const account = accounts.active()
   if (!account) {
     if (config().accountsImported && sso?.snapshot()) {
@@ -664,7 +678,7 @@ async function switchAccount(id) {
   // A browser sign-in that is still open must not replace the account chosen here.
   sso.cancel()
   addingAccount = false
-  store.save({ localWorkspace: null })
+  store.save({ localWorkspace: null, accountsPaused: false })
   await restoreSharedAccount(true)
   return true
 }
@@ -680,7 +694,7 @@ function addAccount() {
 function signOutCurrent() {
   return leave(() => {
     // A workspace without a Core session is not the active saved account, so that account stays.
-    const active = usesLocalWorkspace() ? null : accounts?.active()
+    const active = keepsAccountsClosed() ? null : accounts?.active()
     if (active) accounts.remove(active.id)
     return active ? [active] : []
   })
@@ -700,7 +714,7 @@ async function leave(removeSaved) {
   try { confirmed = await signOut(removeSaved()) }
   finally { signingOut = false }
   store.save({ localWorkspace: null })
-  if (accounts?.active()) await restoreSharedAccount(true)
+  if (accounts?.active() && !config().accountsPaused) await restoreSharedAccount(true)
   else {
     store.save({ configured: false })
     showShell('welcome')
@@ -782,7 +796,7 @@ function bind() {
   handle('header:sign-out', () => signOutCurrent())
   handle('header:sign-out-all', () => signOutEveryAccount())
   handle('header:link-qr', () => startLinkQr())
-  handle('header:link-qr-cancel', () => { stopQr() })
+  handle('header:link-qr-cancel', () => { stopQr(false) })
   handle('pulse:revision', revision => {
     if (Number.isSafeInteger(revision) && revision >= 0) return refreshApps(revision)
   })
@@ -817,6 +831,8 @@ function bind() {
     sso.forget()
     switcher.clear(null)
     store.reset()
+    // The shared accounts belong to every Blasto app, so they stay saved but closed here.
+    if (accounts?.active()) store.save({ accountsPaused: true })
     safe = false
     pending = checked = undefined
     createWindow()
@@ -905,7 +921,7 @@ else {
       bindOrigin(pendingOrigin)
       pendingOrigin = undefined
     } else if (safe) showShell('safe')
-    else if (accounts.active() && !usesLocalWorkspace()) {
+    else if (accounts.active() && !keepsAccountsClosed()) {
       showShell('checking')
       restoreSharedAccount(true).catch(() => showShell('welcome'))
     } else if (!config().configured) showShell('welcome')

@@ -133,6 +133,27 @@ test('another way to sign in cancels a QR code that is still loading', () => {
   assert.match(start, /await probe\(base\)\n  if \(ticket !== qrFlow\) return \{ cancelled: true \}/)
 })
 
+test('a password sign-in that was replaced never opens its workspace', () => {
+  const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
+  const start = main.indexOf('async function passwordLogin')
+  const body = main.slice(start, main.indexOf('\n}\n', start))
+  assert.ok(body.indexOf('const ticket = loginFlow') < body.indexOf('await probe'))
+  assert.equal(body.match(/ticket !== loginFlow\) return \{ cancelled: true \}/g).length, 2)
+  // Settings follow the new workspace only once its sign-in has worked.
+  assert.ok(body.indexOf('store.connect(base)') > body.indexOf('if (!response.ok)'))
+})
+
+test('a recovery reset keeps saved accounts closed until the person chooses one', () => {
+  const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
+  const reset = main.slice(main.indexOf("handle('desktop:reset'"), main.indexOf("handle('pulse:score'"))
+  assert.ok(reset.indexOf('store.reset()') < reset.indexOf('accountsPaused: true'))
+  assert.match(main, /const keepsAccountsClosed = \(\) => usesLocalWorkspace\(\) \|\| config\(\)\.accountsPaused/)
+  for (const name of ['switchAccount', 'persistAccount', 'keepWorkspace']) {
+    const start = main.indexOf('function ' + name + '(')
+    assert.match(main.slice(start, main.indexOf('\n}\n', start)), /accountsPaused: false/, name)
+  }
+})
+
 test('link mode creates a device code and sends the current access token', async () => {
   const client = createQrClient({
     coreUrl: 'https://core.team.example',
@@ -174,8 +195,8 @@ test('saved accounts do not replace a workspace that was opened without Core', (
   const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
   const body = name => main.slice(main.indexOf('function ' + name + '('), main.indexOf('\n}\n', main.indexOf('function ' + name + '(')))
   assert.match(body('passwordLogin'), /keepWorkspace\(\)/)
-  assert.match(body('restoreOnce'), /!force && usesLocalWorkspace\(\)/)
-  assert.match(main, /accounts\.active\(\) && !usesLocalWorkspace\(\)/)
+  assert.match(body('restoreOnce'), /!force && keepsAccountsClosed\(\)/)
+  assert.match(main, /accounts\.active\(\) && !keepsAccountsClosed\(\)/)
   for (const name of ['passwordLogin', 'switchAccount', 'addAccount']) assert.match(body(name), /sso\.cancel\(\)/, name)
   // An older session is saved before the first window can treat an empty account file as a sign-out.
   assert.ok(main.indexOf('await importSession()') < main.indexOf('createWindow()\n    bind()'))

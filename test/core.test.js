@@ -99,6 +99,22 @@ test('migration, validation, persistence and reset', t => {
   assert.deepEqual(createStore(file).get(), migrate())
 })
 
+test('another workspace does not inherit a custom Core client, and a reset can keep accounts closed', t => {
+  const file = temporary(t)
+  const store = createStore(file)
+  store.save({ ssoClientId: 'custom-client' })
+  assert.equal(store.clientFor(base), 'custom-client')
+  store.connect(base)
+  assert.equal(store.clientFor(base), 'custom-client')
+  assert.equal(store.clientFor('https://other.example'), 'pulse-desktop')
+  store.connect('https://other.example')
+  assert.equal(store.get().ssoClientId, 'pulse-desktop')
+  store.reset()
+  assert.equal(store.get().accountsPaused, false)
+  store.save({ accountsPaused: true })
+  assert.equal(createStore(file).get().accountsPaused, true)
+})
+
 test('a workspace without a Core session is remembered until it is cleared', t => {
   const file = temporary(t)
   const store = createStore(file)

@@ -25,6 +25,8 @@ function migrate(data = {}) {
     bounds: valid ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null,
     // A workspace opened without a Core session. Saved accounts stay available but do not replace it.
     localWorkspace: workspaceOrigin(data.localWorkspace) || loginOrigin(data.localWorkspace) || null,
+    // Set by a recovery reset. Saved accounts stay closed until the person chooses one or signs in.
+    accountsPaused: data.accountsPaused === true,
     accountsImported: data.accountsImported === true,
     configured: data.configured === true || Boolean(data.version === 1 && origin(data.serverUrl)),
     recent: [...new Set((Array.isArray(data.recent) ? data.recent : []).map(value => workspaceOrigin(value) || loginOrigin(value)).filter(Boolean))].slice(0, 6),
@@ -64,6 +66,8 @@ function createStore(file) {
       if (lastUrl) save({ lastUrl })
       return lastUrl
     },
+    /** The client that a workspace uses once connected. Another workspace never inherits custom Core settings. */
+    clientFor: workspace => state.workspace && workspace !== state.workspace ? clientId : state.ssoClientId,
     connect(workspace) {
       const base = workspaceOrigin(workspace) || loginOrigin(workspace)
       if (!base) throw new TypeError('workspace')

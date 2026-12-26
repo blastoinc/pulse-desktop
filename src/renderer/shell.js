@@ -178,6 +178,8 @@ select('#password-login').onsubmit = event => {
     password: select('#password').value
   }).then(result => {
     select('#password').value = ''
+    // Another way to sign in replaced this attempt and now controls the button.
+    if (result?.cancelled) return
     if (result?.error) {
       failed = true
       status(strings[result.error] || strings.ssoFailed, 'error')
