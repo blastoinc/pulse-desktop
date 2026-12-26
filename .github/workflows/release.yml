@@ -33,6 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm install --no-audit --no-fund
       - name: Require signing credentials
         if: env.SIGN == 'true'
         run: node scripts/signing.js
@@ -52,7 +53,6 @@ jobs:
           AZURE_CLIENT_ID: ${{ runner.os == 'Windows' && vars.AZURE_CLIENT_ID || '' }}
           AZURE_TENANT_ID: ${{ runner.os == 'Windows' && vars.AZURE_TENANT_ID || '' }}
           AZURE_SUBSCRIPTION_ID: ${{ runner.os == 'Windows' && vars.AZURE_SUBSCRIPTION_ID || '' }}
-      - run: npm install --no-audit --no-fund
       - run: npm run lint:syntax
       - run: npm test
       - name: Package unsigned
@@ -149,6 +149,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm install --no-audit --no-fund
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
