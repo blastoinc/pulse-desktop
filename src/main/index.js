@@ -352,7 +352,6 @@ async function connect(base, startup = false, core = false) {
   }
   store.connect(base)
   safe = false
-  addingAccount = false
   if (changed) createWindow()
   status = 'online'
   refresh()
@@ -539,6 +538,8 @@ async function persistAccount(options) {
       sessionCookie: cookie
     }
   }, options)
+  // Until the new account is saved, returning to the window must not reopen the previous one.
+  if (options?.activate !== false) addingAccount = false
   header?.update()
 }
 
@@ -642,6 +643,7 @@ async function leave(removeSaved) {
   if (signingOut) return
   signingOut = true
   let confirmed
+  addingAccount = false
   stopQr()
   try { confirmed = await signOut(removeSaved()) }
   finally { signingOut = false }

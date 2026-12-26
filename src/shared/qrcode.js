@@ -127,7 +127,8 @@ function reserve(version) {
   }
   for (const y of ALIGN[version]) {
     for (const x of ALIGN[version]) {
-      if (modules[y][x] !== null) continue
+      // Only the three corners with a finder pattern stay free. The others replace timing modules.
+      if ((x === 6 && y === 6) || (x === 6 && y === size - 7) || (x === size - 7 && y === 6)) continue
       for (let dy = -2; dy <= 2; dy++) {
         for (let dx = -2; dx <= 2; dx++) {
           set(x + dx, y + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1)

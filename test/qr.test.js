@@ -147,3 +147,25 @@ test('link mode creates a device code and sends the current access token', async
   const challenge = await client.create('link')
   assert.equal(challenge.payload, qrPayload('https://core.team.example', 'link', 'link-code-1'))
 })
+
+test('larger codes draw the alignment patterns that cross the timing lines', () => {
+  const modules = encode('x'.repeat(150))
+  const centers = { 45: 22, 49: 24, 53: 26, 57: 28 }
+  const middle = centers[modules.length]
+  assert.ok(middle, 'size ' + modules.length)
+  for (const [x, y] of [[middle, 6], [6, middle]]) {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        assert.equal(modules[y + dy][x + dx], Math.max(Math.abs(dx), Math.abs(dy)) !== 1, [x + dx, y + dy].join())
+      }
+    }
+  }
+})
+
+test('adding an account keeps the previous one closed until the new one is saved', () => {
+  const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
+  const body = name => main.slice(main.indexOf('async function ' + name), main.indexOf('\n}\n', main.indexOf('async function ' + name)))
+  assert.doesNotMatch(body('connect'), /addingAccount = false/)
+  assert.match(body('persistAccount'), /accounts\.upsert\([\s\S]*if \(options\?\.activate !== false\) addingAccount = false/)
+  assert.match(body('leave'), /addingAccount = false/)
+})
