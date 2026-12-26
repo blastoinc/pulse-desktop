@@ -454,11 +454,10 @@ async function pollApproveQr(ticket) {
     if (data.status === 'approved') {
       const session = sessionFromApproval(data, qrChallenge.workspace, qrChallenge.coreUrl)
       stopQr()
-      if (!session || !await finishQrLogin(session)) {
-        sendQr({ error: 'qrFailed' })
-        return
-      }
-      sendQr({ status: 'approved' })
+      const attempt = loginFlow
+      const opened = Boolean(session) && await finishQrLogin(session, () => attempt === loginFlow)
+      // Another choice replaced this sign-in, so its result no longer belongs on screen.
+      if (attempt === loginFlow) sendQr(opened ? { status: 'approved' } : { error: 'qrFailed' })
       return
     }
     if (['denied', 'declined', 'expired', 'cancelled'].includes(data.status)) {
@@ -473,16 +472,19 @@ async function pollApproveQr(ticket) {
   qrTimer.unref?.()
 }
 
-async function finishQrLogin(session) {
+/** Opens an approved QR sign-in. wanted turns false once the person switches, signs out or signs in another way. */
+async function finishQrLogin(session, wanted) {
   store.connect(session.workspace)
   safe = false
-  addingAccount = false
   status = 'online'
   refresh()
   await sso.find(true).catch(() => {})
-  if (!await sso.accept(session)) return false
+  if (!wanted() || !await sso.accept(session, wanted) || !wanted()) return false
+  addingAccount = false
   if (session.sessionCookie) await restoreCookie({ baseUrl: session.workspace, tokens: { sessionCookie: session.sessionCookie } })
+  if (!wanted()) return false
   await persistAccount()
+  if (!wanted()) return false
   load(session.workspace + '/')
   header?.update()
   return true
@@ -532,6 +534,8 @@ async function passwordLogin(payload) {
   } catch {
     return ticket === loginFlow ? { error: 'offline' } : { cancelled: true }
   }
+  // Requests must not carry the previous person's Core token. That account stays saved.
+  sso.forget()
   if (base !== config().workspace) switcher.clear(base)
   store.connect(base)
   safe = false
@@ -539,17 +543,19 @@ async function passwordLogin(payload) {
   keepWorkspace()
   refresh()
   load(base + '/')
-  persistAccount().catch(() => {})
   return state()
 }
 
 async function persistAccount(options) {
   const workspace = sso?.snapshot()?.workspace
   if (!workspace || !accounts) return
+  const attempt = loginFlow
   const cookie = await sessionCookie(workspace)
   // The person may have signed out or switched while the cookie was read.
   const session = sso.snapshot()
   if (session?.workspace !== workspace) return
+  // Saving this account must not undo a choice made meanwhile.
+  const activate = options?.activate !== false && attempt === loginFlow
   accounts.upsert({
     baseUrl: session.workspace,
     coreUrl: session.issuer,
@@ -565,9 +571,9 @@ async function persistAccount(options) {
       idToken: session.idToken,
       sessionCookie: cookie
     }
-  }, options)
+  }, { ...options, activate })
   // Until the new account is saved, returning to the window must not reopen the previous one.
-  if (options?.activate !== false) {
+  if (activate) {
     addingAccount = false
     store.save({ localWorkspace: null, accountsPaused: false })
   }
@@ -761,7 +767,7 @@ function observeSession() {
     if (statusCode === 402 && within(url, ssoWorkspace())) switcher.suspend()
     done({})
   })
-  isolated.webRequest.onCompleted(({ url, statusCode, responseHeaders, method }) => {
+  isolated.webRequest.onCompleted(({ url, statusCode, responseHeaders, method, webContentsId }) => {
     if (!within(url, ssoWorkspace())) return
     const path = new URL(url).pathname
     if (statusCode === 402) return
@@ -774,8 +780,11 @@ function observeSession() {
     if (statusCode >= 200 && statusCode < 300 && /^\/api\/auth\/(login|register|setup|sso\/callback)$/.test(path)) {
       switcher.clear()
       refreshApps()
-      keepWorkspace()
-      persistAccount().catch(() => {})
+      // Only a page has an ID here. passwordLogin applies its own result, unless another choice replaced it.
+      if (webContentsId !== undefined) {
+        keepWorkspace()
+        persistAccount().catch(() => {})
+      }
       pullProfileTheme().catch(() => {})
     } else if (path === '/api/entitlements/sync') refreshApps()
     else {

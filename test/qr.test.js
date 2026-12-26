@@ -143,6 +143,41 @@ test('a password sign-in that was replaced never opens its workspace', () => {
   assert.ok(body.indexOf('store.connect(base)') > body.indexOf('if (!response.ok)'))
 })
 
+test('a password sign-in drops the previous Core session only once it worked', () => {
+  const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
+  const start = main.indexOf('async function passwordLogin')
+  const body = main.slice(start, main.indexOf('\n}\n', start))
+  const forget = body.indexOf('sso.forget()')
+  assert.ok(forget > body.indexOf('if (!response.ok)') && forget < body.indexOf('keepWorkspace()'))
+  assert.doesNotMatch(body, /persistAccount/)
+  assert.match(main, /if \(webContentsId !== undefined\) \{\n        keepWorkspace\(\)/)
+})
+
+test('an approved QR sign-in stops at every step once it was replaced', async () => {
+  const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
+  const start = main.indexOf('async function finishQrLogin(')
+  const source = main.slice(start, main.indexOf('\n}\n', start) + 3)
+  const run = async stop => {
+    const steps = []
+    let wanted = true
+    const step = name => async () => {
+      steps.push(name)
+      if (name === stop) wanted = false
+      return true
+    }
+    const finish = new Function('store', 'sso', 'restoreCookie', 'persistAccount', 'load', 'header', 'refresh',
+      'let safe, status, addingAccount\n' + source + '\nreturn finishQrLogin')(
+      { connect() {} }, { find: step('find'), accept: step('accept') }, step('cookie'), step('save'), step('load'), null, () => {})
+    const opened = await finish({ workspace: 'https://pulse.team.example', sessionCookie: 'cookie' }, () => wanted)
+    return [opened, ...steps]
+  }
+  assert.deepEqual(await run(), [true, 'find', 'accept', 'cookie', 'save', 'load'])
+  assert.deepEqual(await run('find'), [false, 'find'])
+  assert.deepEqual(await run('accept'), [false, 'find', 'accept'])
+  assert.deepEqual(await run('cookie'), [false, 'find', 'accept', 'cookie'])
+  assert.deepEqual(await run('save'), [false, 'find', 'accept', 'cookie', 'save'])
+})
+
 test('a recovery reset keeps saved accounts closed until the person chooses one', () => {
   const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
   const reset = main.slice(main.indexOf("handle('desktop:reset'"), main.indexOf("handle('pulse:score'"))
@@ -187,7 +222,7 @@ test('adding an account keeps the previous one closed until the new one is saved
   const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
   const body = name => main.slice(main.indexOf('async function ' + name), main.indexOf('\n}\n', main.indexOf('async function ' + name)))
   assert.doesNotMatch(body('connect'), /addingAccount = false/)
-  assert.match(body('persistAccount'), /accounts\.upsert\([\s\S]*if \(options\?\.activate !== false\) \{\n    addingAccount = false/)
+  assert.match(body('persistAccount'), /accounts\.upsert\([\s\S]*if \(activate\) \{\n    addingAccount = false/)
   assert.match(body('leave'), /addingAccount = false/)
 })
 

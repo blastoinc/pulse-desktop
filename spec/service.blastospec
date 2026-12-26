@@ -55,7 +55,7 @@
     "restore": "On launch, window focus and shared file changes, restore activeAccountId or the most recently used account. Save a Core session from an earlier version once before an empty account file can mean a sign-out",
     "localWorkspace": "A workspace opened without a Core session stays open across focus and restarts until the person chooses a saved account, signs in with Core or signs out",
     "reset": "A recovery reset leaves shared accounts saved for the other Blasto apps. Pulse opens none of them until the person chooses one or signs in",
-    "attempts": "Switching accounts, signing out or starting another sign-in ends a pending QR or password sign-in. QR approval uses the client of the workspace being signed in to",
+    "attempts": "Switching accounts, signing out or starting another sign-in ends a pending QR or password sign-in, also after a phone approved the QR code. A password sign-in drops the previous Core session, whose account stays saved. QR approval uses the client of the workspace being signed in to",
     "apps": ["bots-desktop", "vibe-desktop", "pulse-desktop", "command-center-desktop", "forge-desktop", "node-desktop"]
   },
   "unifiedLogin": {

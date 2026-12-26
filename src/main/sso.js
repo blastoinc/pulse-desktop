@@ -324,11 +324,11 @@ function ssoManager({
     return current() ? { ...session } : null
   }
 
-  /** Accepts tokens from an approved QR challenge for the current workspace. */
-  async function accept(input) {
+  /** Accepts tokens from an approved QR challenge, unless wanted turns false while Core answers. */
+  async function accept(input, wanted = () => true) {
     if (!input || input.workspace !== workspace()) return false
     const core = await find(true)
-    if (!core) return false
+    if (!core || !wanted()) return false
     const next = {
       workspace: input.workspace,
       issuer: core.issuer,

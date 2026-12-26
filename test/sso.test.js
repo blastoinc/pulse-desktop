@@ -368,6 +368,7 @@ test('a refused renewal waits while another app saves its tokens, but not for a 
 test('a saved account that is no longer wanted is not opened', async () => {
   const { sso } = manager(servers())
   assert.equal(await sso.adopt(shared(), () => false), false)
+  assert.equal(await sso.accept({ workspace: origin, sub: 'other', access: 'qr', expires: Date.now() + 300000 }, () => false), false)
   assert.equal(sso.snapshot(), null)
 })
 
