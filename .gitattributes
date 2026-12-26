@@ -1,0 +1,2 @@
+# Tests compare source text, so every system checks files out with the same line endings.
+* text=auto eol=lf
