@@ -3,7 +3,7 @@ const { createHash, randomBytes } = require('node:crypto')
 const { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } = require('node:fs')
 const { parse, stringify } = require('yaml')
 const { tmpdir } = require('node:os')
-const { basename, join } = require('node:path')
+const { basename, dirname, join } = require('node:path')
 
 const any = /\S/
 const uuid = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
@@ -219,11 +219,27 @@ function notarizeMac(file) {
   ], { stdio: 'inherit' })
 }
 
+function resolveBuilderPackage(name) {
+  return dirname(require.resolve(`${name}/package.json`, {
+    paths: [__dirname, dirname(require.resolve('electron-builder/package.json'))]
+  }))
+}
+
+function loadBuildBlockMap() {
+  const executeAppBuilder = require(resolveBuilderPackage('builder-util')).executeAppBuilder
+  if (typeof executeAppBuilder === 'function') {
+    return file => executeAppBuilder(['blockmap', '--input', file, '--output', `${file}.blockmap`])
+  }
+  // Newer electron-builder builds block maps in TypeScript and no longer exports executeAppBuilder.
+  const { buildBlockMap } = require(join(resolveBuilderPackage('app-builder-lib'), 'out/targets/blockmap/blockmap.js'))
+  if (typeof buildBlockMap !== 'function') throw Error('Block map generation is unavailable in the installed electron-builder.')
+  return file => buildBlockMap(file, 'gzip', `${file}.blockmap`)
+}
+
 async function rebuildBlockmap(file) {
   const blockmap = `${file}.blockmap`
   if (!existsSync(blockmap)) return
-  const { executeAppBuilder } = require('builder-util')
-  await executeAppBuilder(['blockmap', '--input', file, '--output', blockmap])
+  await loadBuildBlockMap()(file)
 }
 
 function refreshMacMetadata(outDir) {
@@ -313,7 +329,7 @@ async function finish({ outDir, artifactPaths }) {
   return []
 }
 
-module.exports = { check, credentials, finish, pinUpdatePublisher, prepare, refreshMacMetadata, signLinux, signWindows, stapleSignedMacApps, writeChecksums, writePublicKey }
+module.exports = { check, credentials, finish, pinUpdatePublisher, prepare, rebuildBlockmap, refreshMacMetadata, signLinux, signWindows, stapleSignedMacApps, writeChecksums, writePublicKey }
 
 if (require.main === module) {
   try {
