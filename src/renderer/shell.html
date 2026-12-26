@@ -19,7 +19,10 @@
   <form novalidate>
     <label><span data-key="workspace"></span><input id="workspace" type="url" list="recent" required spellcheck="false"></label>
     <datalist id="recent"></datalist>
-    <label><span data-key="vibe"></span><input id="vibe" type="url" required spellcheck="false"></label>
+    <details>
+      <summary data-key="vibe"></summary>
+      <label><span data-key="vibe"></span><input id="vibe" type="url" required spellcheck="false"></label>
+    </details>
     <section>
       <label><span data-key="language"></span><select id="language">
         <option value="auto" data-key="auto"></option><option value="en" data-key="en"></option><option value="es" data-key="es"></option>
