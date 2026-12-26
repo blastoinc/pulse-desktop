@@ -30,7 +30,7 @@
     "incoming": "blasto-pulse://open?origin=<encoded origin> via open-url, second-instance or argv",
     "origins": "HTTPS only except HTTP localhost or 127.0.0.1 with BLASTO_LOCAL_MODE=true. Core always requires HTTPS.",
     "launch": "Resolve by entitled id in main, probe native scheme through Electron or xdg-mime and send only encoded origin. Fall back to system browser.",
-    "ui": {"header":48,"pill":32,"icon":20,"popover":240,"dialog":480,"shortcut":"CmdOrCtrl+K","collapse":"Static brand only at zero or one entitled app"},
+    "ui": {"header":48,"pill":32,"icon":20,"popover":240,"dialog":480,"shortcut":"CmdOrCtrl+K","collapse":"Static brand only at zero or one entitled app","keyboard":"App shortcuts need two or more entitled apps. The account menu handles its own arrow keys, Home, End and Escape"},
     "icons": ["assets/repo-icons/command-center.svg","assets/repo-icons/core.svg","assets/repo-icons/vibe.svg","assets/repo-icons/pulse.svg","assets/repo-icons/bots.svg","assets/repo-icons/admin.svg"],
     "implementation": ["src/main/switcher.js", "src/main/header.js", "src/main/index.js", "src/main/security.js", "src/main/store.js", "src/main/api.js", "src/main/sso.js", "src/main/deep-links.js", "src/preload/index.js", "src/preload/header.js", "src/renderer/header.html", "src/renderer/header.js", "src/renderer/header.css"],
     "checks": ["test/switcher.test.js", "test/compiled.test.js", "scripts/bundle-app.js", "scripts/verify-compiled.js"]
@@ -52,7 +52,7 @@
     "client": "clientId names the Core client that owns the tokens. Renewals use that client. Details written by other Blasto apps are kept",
     "tokens": "Sign-in and every renewal save the newest tokens. Newer tokens from another Blasto app are used before renewing. When Core refuses a refresh token, wait up to 4 seconds for another app to save its new tokens before ending the session",
     "signOut": "Sign out ends the current Core session. Sign out of all accounts ends every saved Core session with POST /revoke, and a warning appears when Core does not confirm one",
-    "restore": "On launch, window focus and shared file changes, restore activeAccountId or the most recently used account. Save a Core session from an earlier version once before an empty account file can mean a sign-out",
+    "restore": "On launch, window focus and shared file changes, restore activeAccountId or the most recently used account. Save a Core session from an earlier version once before an empty account file can mean a sign-out. A new sign-in that is still being saved is neither signed out nor replaced",
     "localWorkspace": "A workspace opened without a Core session stays open across focus and restarts until the person chooses a saved account, signs in with Core or signs out",
     "reset": "A recovery reset leaves shared accounts saved for the other Blasto apps. Pulse opens none of them until the person chooses one or signs in",
     "attempts": "Switching accounts, signing out or starting another sign-in ends a pending QR or password sign-in, also after a phone approved the QR code. A password sign-in drops the previous Core session, whose account stays saved. QR approval uses the client of the workspace being signed in to",

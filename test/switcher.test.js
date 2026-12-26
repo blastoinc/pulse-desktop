@@ -252,6 +252,55 @@ test('header has a static collapsed state, searchable modal, wrapping selection 
   assert.equal(body.children.length, open)
 })
 
+test('the keyboard moves through the account menu and leaves a single app alone', async () => {
+  let state, keydown
+  class Element {
+    constructor(tag) { this.tag = tag; this.children = [] }
+    setAttribute(key, value) { this[key] = String(value) }
+    append(...children) { this.children.push(...children) }
+    replaceChildren(...children) { this.children = children }
+    focus() { document.activeElement = this }
+    remove() { body.children = body.children.filter(child => child !== this) }
+  }
+  const header = new Element(), body = new Element()
+  const document = {
+    body, documentElement: new Element(), createElement: tag => new Element(tag),
+    querySelector: tag => tag === 'header' ? header : new Element(),
+    addEventListener(type, fn) { if (type === 'keydown') keydown = fn }, removeEventListener() {}
+  }
+  const pulseHeader = { onState(fn) { state = fn }, onJump() {}, async expand() {}, restore() {}, cancelLinkQr() {} }
+  vm.runInNewContext(fs.readFileSync('src/renderer/header.js', 'utf8'), { document, window: { pulseHeader }, clearInterval })
+  const press = async (key, ctrlKey = false) => {
+    keydown({ key, ctrlKey, preventDefault() {} })
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  const accounts = ['one', 'two'].map(name => ({ id: name, baseUrl: 'https://' + name + '.example', email: name + '@example.org' }))
+  for (const rows of [[], [row('pulse')], [row('pulse'), row('vibe')]]) {
+    state({ apps: rows, strings: messages.en, language: 'en', accounts, activeAccountId: 'one' })
+    const trigger = header.children[1]
+    trigger.focus()
+    await press('ArrowDown')
+    assert.deepEqual(body.children.map(child => child.id), ['accounts'])
+    const choices = body.children[0].children.slice(1)
+    assert.equal(document.activeElement, choices[0])
+    await press('ArrowDown')
+    assert.equal(document.activeElement, choices[1])
+    await press('End')
+    assert.equal(document.activeElement, choices.at(-1))
+    await press('ArrowDown')
+    assert.equal(document.activeElement, choices[0])
+    assert.equal(body.children.length, 1)
+    await press('Escape')
+    assert.equal(body.children.length, 0)
+    assert.equal(document.activeElement, trigger)
+    if (rows.length > 1) continue
+    document.activeElement = undefined
+    for (const key of ['ArrowDown', 'ArrowUp', 'Enter']) await press(key)
+    await press('k', true)
+    assert.equal(body.children.length, 0)
+  }
+})
+
 test('local header CSP, dimensions, branded assets, compiled packaging and locale parity', () => {
   const read = path => fs.readFileSync(path, 'utf8')
   assert.match(read('src/renderer/header.html'), /img-src 'self'/)

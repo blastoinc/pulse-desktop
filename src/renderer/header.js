@@ -211,7 +211,9 @@ function accountRow(account, current) {
 async function showAccounts() {
   if (accountPanel) return closeAccounts()
   close()
+  const anchor = accountTrigger
   await api.expand(true)
+  if (anchor !== accountTrigger || accountPanel) return
   accountTrigger.setAttribute('aria-expanded', 'true')
   accountPanel = element('section', { id: 'accounts', role: 'menu', 'aria-label': strings.accountMenu })
   // None is current while a workspace without a Core session is open, so each one can be chosen.
@@ -241,20 +243,41 @@ async function showAccounts() {
   document.body.append(accountPanel)
 }
 
+function moveAccount(key) {
+  const rows = [...accountPanel.children].filter(row => row.onclick)
+  const at = rows.indexOf(document.activeElement)
+  const next = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[key]
+  rows[(next + rows.length) % rows.length].focus()
+}
+
 function keydown(event) {
   const { key, ctrlKey, metaKey } = event
+  const several = apps.length > 1
   if ((ctrlKey || metaKey) && key.toLowerCase() === 'k') {
+    if (!several) return
     event.preventDefault()
     if (!search) show(true)
     return
   }
-  if (accountPanel && key === 'Escape') {
+  // The account menu handles its own keys, with any number of apps.
+  if (accountPanel) {
+    if (key === 'Escape') {
+      closeAccounts()
+      accountTrigger.focus()
+    } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) moveAccount(key)
+    else return
     event.preventDefault()
-    closeAccounts()
     return
   }
+  const arrow = key === 'ArrowDown' || key === 'ArrowUp'
+  if (!panel && arrow && accountTrigger && document.activeElement === accountTrigger) {
+    event.preventDefault()
+    showAccounts().then(() => { if (accountPanel) moveAccount(key) })
+    return
+  }
+  if (!several) return
   if (!panel) {
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
+    if (arrow) {
       event.preventDefault()
       show(false).then(() => { if (panel && key === 'ArrowUp') select(-1) })
     }

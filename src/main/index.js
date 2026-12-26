@@ -34,6 +34,8 @@ let win, store, tray, update, safe, quitting, pending, checked, accounts
 let status = 'offline'
 let addingAccount = false
 let restoring, restoreAgain
+// A new session that the shared account file does not hold yet.
+let unsaved = false
 let signingOut = false
 let attempt = 0
 let qrFlow = 0
@@ -572,6 +574,7 @@ async function persistAccount(options) {
       sessionCookie: cookie
     }
   }, { ...options, activate })
+  unsaved = false
   // Until the new account is saved, returning to the window must not reopen the previous one.
   if (activate) {
     addingAccount = false
@@ -594,6 +597,7 @@ async function importSession() {
 
 /** Keeps the saved account in step with the session, so every Blasto app can use its newest tokens. */
 function sessionChanged(next, reason, previous) {
+  if (reason !== 'renewed') unsaved = reason === 'signedIn'
   if (reason === 'signedIn') persistAccount().catch(() => {})
   else if (reason === 'renewed') persistAccount({ activate: false }).catch(() => {})
   else if (reason === 'ended' && previous && accounts) {
@@ -654,6 +658,8 @@ function restoreSharedAccount(force = false) {
 
 async function restoreOnce(force) {
   if (!accounts || signingOut || addingAccount || safe || (!force && keepsAccountsClosed())) return
+  // Saving a new sign-in takes a moment. Until then its missing account does not mean a sign-out.
+  if (!force && unsaved && sso?.snapshot()) return
   const account = accounts.active()
   if (!account) {
     if (config().accountsImported && sso?.snapshot()) {

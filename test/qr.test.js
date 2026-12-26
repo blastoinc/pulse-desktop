@@ -262,3 +262,38 @@ test('an account change during a restoration runs right after it', async () => {
   await turn()
   assert.deepEqual(runs, [false, true, false])
 })
+
+test('returning to the window keeps a sign-in that is still being saved', async () => {
+  const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
+  const part = name => {
+    const start = main.indexOf(name)
+    return main.slice(start, main.indexOf('\n}\n', start) + 3)
+  }
+  const saved = [], events = []
+  let session = null, cookieRead
+  const accounts = {
+    active: () => saved[0], all: () => saved, remove() {},
+    upsert(entry) { saved.push({ ...entry, id: 'one' }) }
+  }
+  const sso = { snapshot: () => session, forget() { session = null; events.push('forgotten') } }
+  const settings = { accountsImported: true, configured: true, workspace: 'https://pulse.team.example' }
+  const app = new Function('accounts', 'sso', 'config', 'store', 'sessionCookie', 'showShell', 'keepsAccountsClosed',
+    'let signingOut, addingAccount, safe, header, restoreAgain, pending, unsaved = false, loginFlow = 0, status = "online"\n' +
+    ['async function persistAccount(', 'function sessionChanged(', 'function sameAccount(', 'async function restoreOnce('].map(part).join('\n') +
+    '\nreturn { sessionChanged, restoreOnce }')(
+    accounts, sso, () => settings, { save: values => Object.assign(settings, values) },
+    () => new Promise(resolve => { cookieRead = resolve }), name => events.push(name), () => false)
+  session = { workspace: 'https://pulse.team.example', sub: 'user-1', email: 'chris@example.org' }
+  app.sessionChanged(session, 'signedIn')
+  await app.restoreOnce(false)
+  assert.deepEqual(events, [])
+  cookieRead('')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(saved.length, 1)
+  await app.restoreOnce(false)
+  assert.deepEqual(events, [])
+  // Once it was saved, a missing account is a sign-out from another Blasto app.
+  saved.length = 0
+  await app.restoreOnce(false)
+  assert.deepEqual(events, ['forgotten', 'welcome'])
+})
