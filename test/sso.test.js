@@ -342,6 +342,37 @@ test('newer tokens from another Blasto app are used before renewing', async () =
   assert.equal(await late.sso.token(), 'theirs')
 })
 
+test('a refused renewal waits while another app saves its tokens, but not for a removed account', async () => {
+  const fresh = { access: 'theirs', refresh: 'their-refresh', idToken: 'their-id', expires: Date.now() + 300000, clientId }
+  const refuse = { [issuer + '/token']: () => ({ status: 400, data: { error: 'invalid_grant' } }) }
+  let published
+  const reasons = []
+  const sessionChanged = (_, reason) => reasons.push(reason)
+  const waiting = manager(servers(refuse), {
+    session: saved({ expires: 0 }), hooks: { newer: () => published, sessionChanged }
+  })
+  setTimeout(() => { published = fresh }, 250)
+  assert.equal(await waiting.sso.token(), 'theirs')
+  assert.deepEqual(reasons, [])
+  const gone = manager(servers(refuse), {
+    session: saved({ expires: 0 }), hooks: { newer: () => null, sessionChanged, patience: 60000 }
+  })
+  assert.equal(await gone.sso.token(), null)
+  const ended = manager(servers(refuse), {
+    session: saved({ expires: 0 }), hooks: { newer: () => undefined, sessionChanged, patience: 0 }
+  })
+  assert.equal(await ended.sso.token(), null)
+  assert.deepEqual(reasons, ['ended', 'ended'])
+})
+
+test('an approved QR code replaces a browser sign-in that is still open', async () => {
+  const { sso, launched } = manager(servers())
+  assert.equal(await sso.signIn('protocol'), true)
+  assert.equal(await sso.accept({ workspace: origin, sub: 'other', access: 'qr', refresh: 'qr-refresh', expires: Date.now() + 300000 }), true)
+  assert.equal(sso.receive({ code: 'late', state: launched[0].searchParams.get('state') }), false)
+  assert.equal(sso.snapshot().sub, 'other')
+})
+
 test('a saved account renews with the client that owns its tokens', async () => {
   for (const [account, client] of [
     [shared({}, { clientId: 'vibe-desktop' }), 'vibe-desktop'],

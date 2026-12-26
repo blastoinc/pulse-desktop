@@ -166,6 +166,18 @@ test('adding an account keeps the previous one closed until the new one is saved
   const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
   const body = name => main.slice(main.indexOf('async function ' + name), main.indexOf('\n}\n', main.indexOf('async function ' + name)))
   assert.doesNotMatch(body('connect'), /addingAccount = false/)
-  assert.match(body('persistAccount'), /accounts\.upsert\([\s\S]*if \(options\?\.activate !== false\) addingAccount = false/)
+  assert.match(body('persistAccount'), /accounts\.upsert\([\s\S]*if \(options\?\.activate !== false\) \{\n    addingAccount = false/)
   assert.match(body('leave'), /addingAccount = false/)
+})
+
+test('saved accounts do not replace a workspace that was opened without Core', () => {
+  const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
+  const body = name => main.slice(main.indexOf('function ' + name + '('), main.indexOf('\n}\n', main.indexOf('function ' + name + '(')))
+  assert.match(body('passwordLogin'), /keepWorkspace\(\)/)
+  assert.match(body('restoreSharedAccount'), /!force && usesLocalWorkspace\(\)/)
+  assert.match(main, /accounts\.active\(\) && !usesLocalWorkspace\(\)/)
+  for (const name of ['passwordLogin', 'switchAccount', 'addAccount']) assert.match(body(name), /sso\.cancel\(\)/, name)
+  // An older session is saved before the first window can treat an empty account file as a sign-out.
+  assert.ok(main.indexOf('await importSession()') < main.indexOf('createWindow()\n    bind()'))
+  assert.match(body('restoreSharedAccount'), /config\(\)\.accountsImported && sso\?\.snapshot\(\)/)
 })

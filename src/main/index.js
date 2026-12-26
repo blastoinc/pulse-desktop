@@ -359,16 +359,29 @@ async function connect(base, startup = false, core = false) {
   pending = undefined
   load(base + target)
   if (core) {
-    await sso.find().catch(() => {})
+    const found = await sso.find().catch(() => {})
     if (sso.enabled()) await signIn()
+    else if (found === null && base === config().workspace) keepWorkspace()
   } else if (!startup) {
+    keepWorkspace()
     persistAccount().catch(() => {})
   }
 }
 
+/** True while the person uses a workspace that they opened without a Core session. */
+const usesLocalWorkspace = () => config().configured && config().localWorkspace === config().workspace && !sso?.snapshot()
+
+/** Stays on a workspace that has no Core session to save, so a saved account does not replace it. */
+function keepWorkspace() {
+  if (sso.snapshot()) return
+  store.save({ localWorkspace: config().workspace })
+  addingAccount = false
+  header?.update()
+}
+
 function accountState() {
-  const snapshot = accounts?.list() || { accounts: [], activeAccountId: null }
-  return { accounts: snapshot.accounts, activeAccountId: snapshot.activeAccountId }
+  const { accounts: saved } = accounts?.list() || { accounts: [] }
+  return { accounts: saved, activeAccountId: usesLocalWorkspace() ? null : accounts?.active()?.id || null }
 }
 
 function state() {
@@ -492,6 +505,7 @@ async function passwordLogin(payload) {
   const password = typeof payload?.password === 'string' ? payload.password : ''
   if (!base || !username || !password || username.length > 320 || password.length > 1024) return { error: 'invalid' }
   stopQr()
+  sso.cancel()
   store.remember(payload.workspace)
   const result = await probe(base)
   if (!result.online) return { error: 'offline' }
@@ -507,8 +521,8 @@ async function passwordLogin(payload) {
     return { error: 'offline' }
   }
   safe = false
-  addingAccount = false
   status = 'online'
+  keepWorkspace()
   refresh()
   load(base + '/')
   persistAccount().catch(() => {})
@@ -539,8 +553,23 @@ async function persistAccount(options) {
     }
   }, options)
   // Until the new account is saved, returning to the window must not reopen the previous one.
-  if (options?.activate !== false) addingAccount = false
+  if (options?.activate !== false) {
+    addingAccount = false
+    store.save({ localWorkspace: null })
+  }
+  if (!config().accountsImported) store.save({ accountsImported: true })
   header?.update()
+}
+
+/** Saves a session from before shared accounts once, so an empty account file is not taken for a sign-out. */
+async function importSession() {
+  if (safe || config().accountsImported) return
+  try {
+    const session = sso.snapshot()
+    if (session && !accounts.all().some(item => sameAccount(session, item))) {
+      await persistAccount({ activate: !accounts.active() })
+    } else store.save({ accountsImported: true })
+  } catch (error) { console.error('Core session not shared', error.code) }
 }
 
 /** Keeps the saved account in step with the session, so every Blasto app can use its newest tokens. */
@@ -560,7 +589,8 @@ function sessionChanged(next, reason, previous) {
 function newerTokens(active) {
   try {
     const account = accounts?.all().find(item => sameAccount(active, item))
-    const { accessToken, refreshToken, idToken, expiresAt } = account?.tokens || {}
+    if (!account) return null
+    const { accessToken, refreshToken, idToken, expiresAt } = account.tokens
     if (!refreshToken || refreshToken === active.refresh || !(expiresAt > active.expires)) return
     return {
       access: accessToken, refresh: refreshToken, idToken: idToken || '', expires: expiresAt,
@@ -586,10 +616,10 @@ async function restoreCookie(account) {
 }
 
 async function restoreSharedAccount(force = false) {
-  if (!accounts || restoring || signingOut || addingAccount || safe) return
+  if (!accounts || restoring || signingOut || addingAccount || safe || (!force && usesLocalWorkspace())) return
   const account = accounts.active()
   if (!account) {
-    if (sso?.snapshot()) {
+    if (config().accountsImported && sso?.snapshot()) {
       sso.forget()
       store.save({ configured: false })
       showShell('welcome')
@@ -614,13 +644,17 @@ async function restoreSharedAccount(force = false) {
 async function switchAccount(id) {
   if (typeof id !== 'string' || !accounts.setActive(id)) return false
   stopQr()
+  // A browser sign-in that is still open must not replace the account chosen here.
+  sso.cancel()
   addingAccount = false
+  store.save({ localWorkspace: null })
   await restoreSharedAccount(true)
   return true
 }
 
 function addAccount() {
   stopQr()
+  sso.cancel()
   addingAccount = true
   visit()
   showShell('welcome')
@@ -628,7 +662,8 @@ function addAccount() {
 
 function signOutCurrent() {
   return leave(() => {
-    const active = accounts?.active()
+    // A workspace without a Core session is not the active saved account, so that account stays.
+    const active = usesLocalWorkspace() ? null : accounts?.active()
     if (active) accounts.remove(active.id)
     return active ? [active] : []
   })
@@ -647,6 +682,7 @@ async function leave(removeSaved) {
   stopQr()
   try { confirmed = await signOut(removeSaved()) }
   finally { signingOut = false }
+  store.save({ localWorkspace: null })
   if (accounts?.active()) await restoreSharedAccount(true)
   else {
     store.save({ configured: false })
@@ -707,6 +743,7 @@ function observeSession() {
     if (statusCode >= 200 && statusCode < 300 && /^\/api\/auth\/(login|register|setup|sso\/callback)$/.test(path)) {
       switcher.clear()
       refreshApps()
+      keepWorkspace()
       persistAccount().catch(() => {})
       pullProfileTheme().catch(() => {})
     } else if (path === '/api/entitlements/sync') refreshApps()
@@ -814,10 +851,9 @@ else {
   }
   app.on('before-quit', prepareQuit)
   electron.autoUpdater?.on('before-quit-for-update', prepareQuit)
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     store = createStore(path.join(app.getPath('userData'), 'settings.json'))
     accounts = createAccountStore()
-    accounts.watch(() => restoreSharedAccount().catch(() => {}))
     nativeTheme.themeSource = config().theme
     safe = store.start()
     isolated = session.fromPartition(partition)
@@ -839,8 +875,10 @@ else {
     downloads(isolated, electron, locale, isWorkspace)
     nativeTheme.on('updated', () => { paintWindow(); syncTheme() })
     setTimeout(() => store.stable(), 30000).unref()
+    await importSession()
     createWindow()
     bind()
+    accounts.watch(() => restoreSharedAccount().catch(() => {}))
     tray = createTray(electron, asset('tray-icon.png'), visit)
     if (!safe && app.isPackaged && (process.platform !== 'linux' || process.env.APPIMAGE)) {
       update = updates(require('electron-updater').autoUpdater, electron.dialog, key => locale().t(key), timestamp)
@@ -850,7 +888,7 @@ else {
       bindOrigin(pendingOrigin)
       pendingOrigin = undefined
     } else if (safe) showShell('safe')
-    else if (accounts.active()) {
+    else if (accounts.active() && !usesLocalWorkspace()) {
       showShell('checking')
       restoreSharedAccount(true).catch(() => showShell('welcome'))
     } else if (!config().configured) showShell('welcome')

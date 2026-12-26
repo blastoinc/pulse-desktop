@@ -34,6 +34,8 @@ test('desktop chrome uses the locked 06 and 03 tokens', () => {
   const tokens = fs.readFileSync('src/renderer/tokens.css', 'utf8')
   const shell = fs.readFileSync('src/renderer/shell.css', 'utf8')
   const header = fs.readFileSync('src/renderer/header.css', 'utf8')
+  // Sections are grids, so hidden ones need a rule that wins over that.
+  assert.match(shell, /\[hidden\] \{ display: none !important \}/)
   for (const value of ['#F8F7FC', '#7C3AED', '#FF785A', '#141318', '--blasto-radius-md: 11px',
     '--blasto-radius-input: 10px', '--blasto-radius-card: 16px', '--blasto-radius-lg: 20px',
     '--blasto-radius-pill: 999px', 'Outfit', 'Geist']) {

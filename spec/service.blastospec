@@ -50,9 +50,10 @@
     "id": "<normalizedBaseUrl>|<emailOrSubject>",
     "lock": "Every change holds shared-accounts.json.lock, created exclusively and treated as abandoned after 5 seconds",
     "client": "clientId names the Core client that owns the tokens. Renewals use that client. Details written by other Blasto apps are kept",
-    "tokens": "Sign-in and every renewal save the newest tokens. Newer tokens from another Blasto app are used before renewing",
+    "tokens": "Sign-in and every renewal save the newest tokens. Newer tokens from another Blasto app are used before renewing. When Core refuses a refresh token, wait up to 4 seconds for another app to save its new tokens before ending the session",
     "signOut": "Sign out ends the current Core session. Sign out of all accounts ends every saved Core session with POST /revoke, and a warning appears when Core does not confirm one",
-    "restore": "On launch, window focus and shared file changes, restore activeAccountId or the most recently used account",
+    "restore": "On launch, window focus and shared file changes, restore activeAccountId or the most recently used account. Save a Core session from an earlier version once before an empty account file can mean a sign-out",
+    "localWorkspace": "A workspace opened without a Core session stays open across focus and restarts until the person chooses a saved account, signs in with Core or signs out",
     "apps": ["bots-desktop", "vibe-desktop", "pulse-desktop", "command-center-desktop", "forge-desktop", "node-desktop"]
   },
   "unifiedLogin": {
@@ -69,7 +70,7 @@
     "create": "POST /api/auth/qr/create",
     "status": "GET /api/auth/qr/status",
     "client": "The status request sends clientId, so Core issues tokens for Pulse",
-    "cancel": "Another sign-in, an account switch or a sign-out cancels the current code",
+    "cancel": "Another sign-in, an account switch or a sign-out cancels the current code. Adding or switching accounts also cancels a browser sign-in that is still open",
     "pollHeader": "X-QR-Poll-Token",
     "approve": {"mode": "approve", "payload": "blasto://qr-login?v=1&core=<encodedCoreUrl>&mode=approve&challenge=<challengeId>"},
     "link": {"mode": "link", "payload": "blasto://qr-login?v=1&core=<encodedCoreUrl>&mode=link&code=<code>", "code": "Read from the qrUri that Core returns", "menu": "Link a mobile device (QR code)"},

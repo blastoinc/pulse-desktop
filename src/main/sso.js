@@ -134,10 +134,11 @@ async function exchange(request, grant, fields) {
 
 // workspace returns null while the app must not use it. sessionChanged reports each new session with a reason:
 // signedIn, renewed, restored, ended (Core or the person ended it) or left (this app moved on without ending it).
-// newer returns tokens that another Blasto app saved for this session after the current ones, if any.
+// newer returns tokens that another Blasto app saved for this session after the current ones, undefined while there are
+// none, or null once the account is no longer saved. patience is how long a refused renewal waits for them.
 function ssoManager({
   workspace, settings, locale, request, open, vault, changed, done,
-  accountChanged = () => {}, sessionChanged = () => {}, newer = () => {}
+  accountChanged = () => {}, sessionChanged = () => {}, newer = () => null, patience = 4000
 }) {
   let found, flow, refreshing
   let session = vault.read()
@@ -249,6 +250,19 @@ function ssoManager({
     return session
   }
 
+  /**
+   * Core refuses a refresh token that another Blasto app used a moment earlier. That app may still be saving its new
+   * tokens, so wait for them before treating the session as ended.
+   */
+  async function awaitNewer(active) {
+    for (let left = patience; session === active; left -= 200) {
+      const renewed = takeNewer(active)
+      if (renewed) return renewed
+      if (left <= 0 || newer(active) === null) return
+      await new Promise(resolve => setTimeout(resolve, 200))
+    }
+  }
+
   async function refresh(active) {
     active = takeNewer(active) || active
     if (text(active.access) && Date.now() < active.expires - 30000) return active.access
@@ -258,8 +272,9 @@ function ssoManager({
       next = await exchange(request, active, { grant_type: 'refresh_token', refresh_token: active.refresh })
     } catch (error) {
       if (session !== active) return null
-      const renewed = error.refused && takeNewer(active)
-      if (renewed && Date.now() < renewed.expires) return renewed.access
+      const renewed = error.refused && await awaitNewer(active)
+      if (!renewed && session !== active) return null
+      if (renewed) return Date.now() < renewed.expires ? renewed.access : refresh(renewed)
       // Core ended the session, for example because the person signed out in another Blasto app.
       if (error.refused) save(null, 'ended')
       return !error.refused && Date.now() < active.expires ? active.access : null
@@ -330,6 +345,8 @@ function ssoManager({
       avatarUrl: input.avatarUrl || ''
     }
     if (!validSession(next)) return false
+    // A browser sign-in that is still open must not replace this one later.
+    cancel()
     save(next, 'signedIn')
     if (!text(next.access) || Date.now() >= next.expires - 30000) await token()
     return !!current()

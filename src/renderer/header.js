@@ -214,7 +214,8 @@ async function showAccounts() {
   await api.expand(true)
   accountTrigger.setAttribute('aria-expanded', 'true')
   accountPanel = element('section', { id: 'accounts', role: 'menu', 'aria-label': strings.accountMenu })
-  const active = accounts.find(account => account.id === activeAccountId) || accounts[0]
+  // None is current while a workspace without a Core session is open, so each one can be chosen.
+  const active = accounts.find(account => account.id === activeAccountId)
   if (active) accountPanel.append(accountRow(active, true))
   for (const account of accounts.filter(item => item.id !== active?.id)) {
     accountPanel.append(accountRow(account, false))
@@ -312,7 +313,7 @@ api.onState(state => {
     accountTrigger = element('button', {
       class: 'account-trigger', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
       'aria-label': strings.accountMenu
-    }, initials(current || accounts[0]))
+    }, initials(current))
     accountTrigger.onclick = () => showAccounts()
     header.replaceChildren(trigger, accountTrigger)
   } else {

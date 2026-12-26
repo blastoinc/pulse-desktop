@@ -99,6 +99,19 @@ test('migration, validation, persistence and reset', t => {
   assert.deepEqual(createStore(file).get(), migrate())
 })
 
+test('a workspace without a Core session is remembered until it is cleared', t => {
+  const file = temporary(t)
+  const store = createStore(file)
+  assert.deepEqual([store.get().localWorkspace, store.get().accountsImported], [null, false])
+  store.connect(base)
+  store.save({ localWorkspace: base, accountsImported: true })
+  store.connect(base)
+  assert.deepEqual([createStore(file).get().localWorkspace, createStore(file).get().accountsImported], [base, true])
+  store.save({ localWorkspace: null })
+  assert.equal(createStore(file).get().localWorkspace, null)
+  assert.equal(migrate({ localWorkspace: 'file:///tmp' }).localWorkspace, null)
+})
+
 test('three rapid unclean starts trigger recovery, stable exits clear it', t => {
   const file = temporary(t)
   const start = time => createStore(file).start(time)

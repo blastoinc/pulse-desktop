@@ -23,6 +23,9 @@ function migrate(data = {}) {
     theme: themes.includes(data.theme_preference) ? data.theme_preference : themes.includes(data.theme) ? data.theme : 'system',
     theme_preference: themes.includes(data.theme_preference) ? data.theme_preference : themes.includes(data.theme) ? data.theme : 'system',
     bounds: valid ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null,
+    // A workspace opened without a Core session. Saved accounts stay available but do not replace it.
+    localWorkspace: workspaceOrigin(data.localWorkspace) || loginOrigin(data.localWorkspace) || null,
+    accountsImported: data.accountsImported === true,
     configured: data.configured === true || Boolean(data.version === 1 && origin(data.serverUrl)),
     recent: [...new Set((Array.isArray(data.recent) ? data.recent : []).map(value => workspaceOrigin(value) || loginOrigin(value)).filter(Boolean))].slice(0, 6),
     started: Number.isFinite(data.started) ? data.started : null,
