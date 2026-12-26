@@ -420,7 +420,7 @@ function sendQr(payload) {
 }
 
 async function coreFor(base) {
-  const core = await discoverCore(base, createRequest(electron.net), null)
+  const core = await discoverCore(base, createRequest(electron.net), store.coreFor(base))
   if (!core?.issuer) throw new Error('core')
   return core.issuer
 }
@@ -469,6 +469,11 @@ async function pollApproveQr(ticket) {
     }
   } catch {
     if (ticket !== qrFlow) return
+  }
+  if (Date.now() >= qrChallenge.expiresAt) {
+    stopQr()
+    sendQr({ error: 'qrExpired' })
+    return
   }
   qrTimer = setTimeout(() => pollApproveQr(ticket), 1500)
   qrTimer.unref?.()
@@ -652,7 +657,11 @@ function restoreSharedAccount(force = false) {
       await null
       await restoreOnce(next.force)
     }
-  })().finally(() => { restoring = restoreAgain = undefined })
+  })().finally(() => {
+    restoring = restoreAgain = undefined
+    // Another Blasto app may have changed the saved accounts without changing the active one.
+    header?.update()
+  })
   return restoring
 }
 

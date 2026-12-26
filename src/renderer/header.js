@@ -204,8 +204,14 @@ function accountRow(account, current) {
   copy.append(element('strong', {}, account.displayName || account.email || hostOf(account)))
   copy.append(element('small', {}, [account.email, hostOf(account)].filter(Boolean).join(' · ')))
   row.append(copy)
-  if (!current) row.onclick = () => api.switchAccount(account.id).catch(() => {})
+  if (!current) row.onclick = () => act(() => api.switchAccount(account.id))
   return row
+}
+
+/** Closes the menu first, because it covers the page that an account action opens. */
+function act(action) {
+  closeAccounts()
+  return action().catch(() => {})
 }
 
 async function showAccounts() {
@@ -223,7 +229,7 @@ async function showAccounts() {
     accountPanel.append(accountRow(account, false))
   }
   const add = element('button', { role: 'menuitem' }, strings.addAccount)
-  add.onclick = () => api.addAccount().catch(() => {})
+  add.onclick = () => act(api.addAccount)
   accountPanel.append(add)
   if (active) {
     const link = element('button', { role: 'menuitem' }, strings.linkQr)
@@ -232,12 +238,12 @@ async function showAccounts() {
   }
   if (active) {
     const out = element('button', { role: 'menuitem' }, strings.signOut)
-    out.onclick = () => api.signOutAccount().catch(() => {})
+    out.onclick = () => act(api.signOutAccount)
     accountPanel.append(out)
   }
   if (accounts.length > 1) {
     const all = element('button', { role: 'menuitem' }, strings.signOutAll)
-    all.onclick = () => api.signOutAll().catch(() => {})
+    all.onclick = () => act(api.signOutAll)
     accountPanel.append(all)
   }
   document.body.append(accountPanel)

@@ -253,7 +253,8 @@ test('header has a static collapsed state, searchable modal, wrapping selection 
 })
 
 test('the keyboard moves through the account menu and leaves a single app alone', async () => {
-  let state, keydown
+  let state, keydown, expanded
+  const added = []
   class Element {
     constructor(tag) { this.tag = tag; this.children = [] }
     setAttribute(key, value) { this[key] = String(value) }
@@ -268,7 +269,8 @@ test('the keyboard moves through the account menu and leaves a single app alone'
     querySelector: tag => tag === 'header' ? header : new Element(),
     addEventListener(type, fn) { if (type === 'keydown') keydown = fn }, removeEventListener() {}
   }
-  const pulseHeader = { onState(fn) { state = fn }, onJump() {}, async expand() {}, restore() {}, cancelLinkQr() {} }
+  const pulseHeader = { onState(fn) { state = fn }, onJump() {}, async expand(value) { expanded = value }, restore() {}, cancelLinkQr() {},
+    async addAccount() { added.push([expanded, body.children.length]) } }
   vm.runInNewContext(fs.readFileSync('src/renderer/header.js', 'utf8'), { document, window: { pulseHeader }, clearInterval })
   const press = async (key, ctrlKey = false) => {
     keydown({ key, ctrlKey, preventDefault() {} })
@@ -293,6 +295,10 @@ test('the keyboard moves through the account menu and leaves a single app alone'
     await press('Escape')
     assert.equal(body.children.length, 0)
     assert.equal(document.activeElement, trigger)
+    await press('ArrowDown')
+    await body.children[0].children.find(child => child.textContent === messages.en.addAccount).onclick()
+    // The menu is gone before the sign-in page opens behind it.
+    assert.deepEqual(added.pop(), [false, 0])
     if (rows.length > 1) continue
     document.activeElement = undefined
     for (const key of ['ArrowDown', 'ArrowUp', 'Enter']) await press(key)

@@ -68,6 +68,8 @@ function createStore(file) {
     },
     /** The client that a workspace uses once connected. Another workspace never inherits custom Core settings. */
     clientFor: workspace => state.workspace && workspace !== state.workspace ? clientId : state.ssoClientId,
+    /** The Core address set for a workspace, or null when the workspace names its own Core. */
+    coreFor: workspace => state.workspace && workspace !== state.workspace ? null : state.coreOrigin,
     connect(workspace) {
       const base = workspaceOrigin(workspace) || loginOrigin(workspace)
       if (!base) throw new TypeError('workspace')

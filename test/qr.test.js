@@ -244,10 +244,11 @@ test('an account change during a restoration runs right after it', async () => {
   const source = main.slice(start, main.indexOf('\n}\n', start) + 3)
   const runs = []
   const waiting = []
-  const restore = new Function('restoreOnce', 'let restoring, restoreAgain\n' + source + '\nreturn restoreSharedAccount')(force => {
+  const restore = new Function('restoreOnce', 'header', 'let restoring, restoreAgain\n' + source + '\nreturn restoreSharedAccount')(force => {
     runs.push(force)
     return new Promise(resolve => waiting.push(resolve))
-  })
+  }, { update: () => { updates++ } })
+  let updates = 0
   const turn = () => new Promise(resolve => setImmediate(resolve))
   const first = restore()
   await turn()
@@ -256,8 +257,11 @@ test('an account change during a restoration runs right after it', async () => {
   waiting[0]()
   await turn()
   assert.deepEqual(runs, [false, true])
+  assert.equal(updates, 0)
   waiting[1]()
   await first
+  // The account list is refreshed even when nothing had to be restored.
+  assert.equal(updates, 1)
   restore()
   await turn()
   assert.deepEqual(runs, [false, true, false])
@@ -296,4 +300,24 @@ test('returning to the window keeps a sign-in that is still being saved', async 
   saved.length = 0
   await app.restoreOnce(false)
   assert.deepEqual(events, ['forgotten', 'welcome'])
+})
+
+test('an expired QR code stops asking Core, also while Core does not answer', async () => {
+  const main = require('node:fs').readFileSync('src/main/index.js', 'utf8')
+  const start = main.indexOf('async function pollApproveQr(')
+  const source = main.slice(start, main.indexOf('\n}\n', start) + 3)
+  const run = async (expiresAt, status) => {
+    const sent = [], timers = []
+    const poll = new Function('qrChallenge', 'stopQr', 'sendQr', 'setTimeout',
+      'let qrFlow = 1, qrTimer, loginFlow = 0\n' + source + '\nreturn pollApproveQr')(
+      { client: { status }, expiresAt }, () => sent.push('stopped'), value => sent.push(value), next => { timers.push(next); return {} })
+    await poll(1)
+    return [sent, timers.length]
+  }
+  const offline = async () => { throw new Error('offline') }
+  const pending = async () => ({ status: 'pending' })
+  for (const status of [offline, pending]) {
+    assert.deepEqual(await run(Date.now() + 60000, status), [[], 1])
+    assert.deepEqual(await run(Date.now() - 1, status), [['stopped', { error: 'qrExpired' }], 0])
+  }
 })
