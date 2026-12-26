@@ -8,6 +8,12 @@ if (process.isMainFrame) {
     launch: (id, browser) => ipcRenderer.invoke('header:launch', { id, browser }),
     restore: () => ipcRenderer.invoke('header:restore'),
     retry: () => ipcRenderer.invoke('header:retry'),
-    renew: () => ipcRenderer.invoke('header:renew')
+    renew: () => ipcRenderer.invoke('header:renew'),
+    switchAccount: id => ipcRenderer.invoke('header:switch-account', id),
+    addAccount: () => ipcRenderer.invoke('header:add-account'),
+    signOutAccount: () => ipcRenderer.invoke('header:sign-out'),
+    signOutAll: () => ipcRenderer.invoke('header:sign-out-all'),
+    startLinkQr: () => ipcRenderer.invoke('header:link-qr'),
+    cancelLinkQr: () => ipcRenderer.invoke('header:link-qr-cancel')
   })
 }

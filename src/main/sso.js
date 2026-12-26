@@ -88,6 +88,27 @@ function idClaims(token, { issuer, clientId, nonce, sub }) {
   return claims
 }
 
+function profileFromClaims(claims = {}) {
+  const email = typeof claims.email === 'string' ? claims.email.trim() : ''
+  const displayName = typeof claims.name === 'string' ? claims.name.trim() : ''
+  const avatarUrl = typeof claims.picture === 'string' ? claims.picture.trim() : ''
+  const sub = typeof claims.sub === 'string' ? claims.sub.trim() : ''
+  return { email, displayName, avatarUrl, sub }
+}
+
+/** The client that owns these tokens. Core refuses to renew them for any other Blasto app. */
+function tokenClient(saved, fallback) {
+  if (text(saved?.clientId)) return saved.clientId
+  for (const token of [saved?.tokens?.idToken, saved?.tokens?.accessToken]) {
+    try {
+      const { azp, aud } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
+      const client = azp ?? [aud].flat()[0]
+      if (text(client)) return client
+    } catch {}
+  }
+  return fallback
+}
+
 /** Trades a code or refresh token for a session. An error with refused set means that Core ended the grant. */
 async function exchange(request, grant, fields) {
   const { status, data } = await request(grant.tokenUrl, { client_id: grant.clientId, ...fields })
@@ -97,31 +118,42 @@ async function exchange(request, grant, fields) {
   if (!text(data?.access_token) || !text(data.id_token) || !/^bearer$/i.test(data.token_type)) {
     throw new Error('Invalid Core token response')
   }
-  const { sub } = idClaims(data.id_token, grant)
+  const claims = idClaims(data.id_token, grant)
   const { workspace, issuer, clientId, tokenUrl, logoutUrl } = grant
+  const profile = profileFromClaims(claims)
+  // A renewed ID token may leave out details that sign-in already returned.
+  for (const name of ['email', 'displayName', 'avatarUrl']) profile[name] ||= grant[name] || ''
   return {
-    workspace, issuer, clientId, tokenUrl, logoutUrl, sub,
+    workspace, issuer, clientId, tokenUrl, logoutUrl, sub: claims.sub,
     access: data.access_token, idToken: data.id_token,
     refresh: text(data.refresh_token) ? data.refresh_token : grant.refresh ?? null,
-    expires: Date.now() + (data.expires_in > 0 ? data.expires_in : 300) * 1000
+    expires: Date.now() + (data.expires_in > 0 ? data.expires_in : 300) * 1000,
+    ...profile
   }
 }
 
-// workspace returns null while the app must not use it.
-function ssoManager({ workspace, settings, locale, request, open, vault, changed, done, accountChanged = () => {} }) {
+// workspace returns null while the app must not use it. sessionChanged reports each new session with a reason:
+// signedIn, renewed, restored, ended (Core or the person ended it) or left (this app moved on without ending it).
+// newer returns tokens that another Blasto app saved for this session after the current ones, undefined while there are
+// none, or null once the account is no longer saved. patience is how long a refused renewal waits for them.
+function ssoManager({
+  workspace, settings, locale, request, open, vault, changed, done,
+  accountChanged = () => {}, sessionChanged = () => {}, newer = () => null, patience = 4000
+}) {
   let found, flow, refreshing
   let session = vault.read()
-  if (!['workspace', 'issuer', 'clientId', 'tokenUrl', 'sub', 'access', 'idToken'].every(key => text(session?.[key])) ||
-      !Number.isFinite(session.expires)) session = null
+  if (!validSession(session)) session = null
 
   const known = () => found && found.workspace === workspace() ? found : null
   // A workspace that stopped using Core must see its own sign-in, not a Core token.
   const current = () => session && session.workspace === workspace() && known()?.core !== null ? session : null
 
-  function save(next) {
-    if (session?.sub !== next?.sub) accountChanged()
+  function save(next, reason) {
+    const previous = session
+    if (previous?.sub !== next?.sub) accountChanged()
     session = next
     vault.save(next)
+    sessionChanged(next, reason, previous)
   }
   function cancel() {
     flow?.close()
@@ -129,7 +161,7 @@ function ssoManager({ workspace, settings, locale, request, open, vault, changed
   }
   function forget() {
     cancel()
-    if (session) save(null)
+    if (session) save(null, 'left')
   }
 
   /** Looks up Core once per workspace, or again for a new sign-in. A failed lookup throws and keeps the last result. */
@@ -152,7 +184,7 @@ function ssoManager({ workspace, settings, locale, request, open, vault, changed
     if (flow !== pending) return
     flow = null
     if (grant.workspace !== workspace()) return
-    if (next) save(next)
+    if (next) save(next, 'signedIn')
     done(!!next)
   }
 
@@ -209,19 +241,46 @@ function ssoManager({ workspace, settings, locale, request, open, vault, changed
     }
   }
 
+  /** Uses tokens that another Blasto app already renewed. Core accepts each refresh token only once. */
+  function takeNewer(active) {
+    const tokens = newer(active)
+    if (!tokens) return
+    session = { ...active, ...tokens }
+    vault.save(session)
+    return session
+  }
+
+  /**
+   * Core refuses a refresh token that another Blasto app used a moment earlier. That app may still be saving its new
+   * tokens, so wait for them before treating the session as ended.
+   */
+  async function awaitNewer(active) {
+    for (let left = patience; session === active; left -= 200) {
+      const renewed = takeNewer(active)
+      if (renewed) return renewed
+      if (left <= 0 || newer(active) === null) return
+      await new Promise(resolve => setTimeout(resolve, 200))
+    }
+  }
+
   async function refresh(active) {
+    active = takeNewer(active) || active
+    if (text(active.access) && Date.now() < active.expires - 30000) return active.access
     let next
     try {
       if (!active.refresh) throw Object.assign(new Error('No refresh token'), { refused: true })
       next = await exchange(request, active, { grant_type: 'refresh_token', refresh_token: active.refresh })
     } catch (error) {
       if (session !== active) return null
+      const renewed = error.refused && await awaitNewer(active)
+      if (!renewed && session !== active) return null
+      if (renewed) return Date.now() < renewed.expires ? renewed.access : refresh(renewed)
       // Core ended the session, for example because the person signed out in another Blasto app.
-      if (error.refused) save(null)
+      if (error.refused) save(null, 'ended')
       return !error.refused && Date.now() < active.expires ? active.access : null
     }
     if (session !== active) return null
-    save(next)
+    save(next, 'renewed')
     return next.access
   }
   /** The access token for the current workspace, or a promise of it while Core renews it. */
@@ -234,11 +293,26 @@ function ssoManager({ workspace, settings, locale, request, open, vault, changed
     return refreshing
   }
 
+  /** Ends a Core session with one of its own tokens. False means that Core did not confirm it. */
+  async function revoke(coreUrl, token) {
+    if (!origin(coreUrl) || !text(token)) return false
+    try {
+      const { status } = await request(origin(coreUrl) + '/revoke', { token })
+      return status >= 200 && status < 300
+    } catch { return false }
+  }
+
+  /** Ends the Core session of a saved account that is not signed in here. */
+  const endSession = account => revoke(account?.coreUrl, account?.tokens?.accessToken || account?.tokens?.refreshToken)
+
   /** Ends the Core session for every Blasto app. False means that Core did not confirm it. */
   async function signOut() {
     const active = session && session.workspace === workspace() ? session : null
-    forget()
+    cancel()
+    if (session) save(null, active ? 'ended' : 'left')
     if (!active) return true
+    // QR sign-in returns no ID token, and Core ignores a sign-out page visit that does not name the session.
+    if (!text(active.idToken)) return revoke(active.issuer, active.access || active.refresh)
     if (!active.logoutUrl) return false
     try {
       const { status } = await request(active.logoutUrl, { client_id: active.clientId, id_token_hint: active.idToken })
@@ -246,12 +320,76 @@ function ssoManager({ workspace, settings, locale, request, open, vault, changed
     } catch { return false }
   }
 
+  function snapshot() {
+    return current() ? { ...session } : null
+  }
+
+  /** Accepts tokens from an approved QR challenge, unless wanted turns false while Core answers. */
+  async function accept(input, wanted = () => true) {
+    if (!input || input.workspace !== workspace()) return false
+    const core = await find(true)
+    if (!core || !wanted()) return false
+    const next = {
+      workspace: input.workspace,
+      issuer: core.issuer,
+      clientId: settings().ssoClientId,
+      tokenUrl: core.tokenUrl,
+      logoutUrl: core.logoutUrl,
+      sub: input.sub || input.email || '',
+      access: input.access || '',
+      refresh: input.refresh || null,
+      idToken: input.idToken || '',
+      expires: Number(input.expires) || 0,
+      email: input.email || '',
+      displayName: input.displayName || '',
+      avatarUrl: input.avatarUrl || ''
+    }
+    if (!validSession(next)) return false
+    // A browser sign-in that is still open must not replace this one later.
+    cancel()
+    save(next, 'signedIn')
+    if (!text(next.access) || Date.now() >= next.expires - 30000) await token()
+    return !!current()
+  }
+
+  /** Restores a shared-account session for the current workspace, unless wanted turns false while Core answers. */
+  async function adopt(account, wanted = () => true) {
+    if (!account || account.baseUrl !== workspace()) return false
+    const core = await find(true)
+    if (!core || !wanted()) return false
+    const next = {
+      workspace: account.baseUrl,
+      issuer: core.issuer,
+      clientId: tokenClient(account, settings().ssoClientId),
+      tokenUrl: core.tokenUrl,
+      logoutUrl: core.logoutUrl,
+      sub: account.subject || account.email || '',
+      access: account.tokens?.accessToken || '',
+      refresh: account.tokens?.refreshToken || null,
+      idToken: account.tokens?.idToken || '',
+      expires: Number(account.tokens?.expiresAt) || 0,
+      email: account.email || '',
+      displayName: account.displayName || '',
+      avatarUrl: account.avatarUrl || ''
+    }
+    if (!text(next.access) && !text(next.refresh)) return false
+    if (!text(next.sub)) next.sub = account.email || 'shared'
+    save(next, 'restored')
+    if (!text(next.access) || Date.now() >= next.expires - 30000) await token()
+    return !!current()
+  }
+
   return {
-    find, signIn, signOut, token, forget, cancel,
+    find, signIn, signOut, endSession, token, forget, cancel, snapshot, adopt, accept,
     enabled: () => !!known()?.core,
     allows: url => coreRoute(url, known()?.core?.issuer),
     receive: data => !!data && flow?.transport === 'protocol' && !!flow.complete?.(data)
   }
 }
 
-module.exports = { loginPath, createRequest, discoverCore, pkce, idClaims, ssoManager }
+function validSession(session) {
+  return ['workspace', 'issuer', 'clientId', 'tokenUrl', 'sub'].every(key => text(session?.[key])) &&
+    (text(session.access) || text(session.refresh)) && Number.isFinite(session.expires)
+}
+
+module.exports = { loginPath, createRequest, discoverCore, pkce, idClaims, profileFromClaims, tokenClient, ssoManager }

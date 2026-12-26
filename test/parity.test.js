@@ -11,7 +11,7 @@ const { contextMenu, shortcuts, menu } = require('../src/main/menu')
 const { workspaceResource, trusted } = require('../src/main/security')
 const service = JSON.parse(fs.readFileSync(path.join(__dirname, '../spec/service.blastospec'), 'utf8'))
 const contract = JSON.parse(fs.readFileSync(path.join(__dirname, '../spec/i18n.blastospec'), 'utf8'))
-const base = service.workspace
+const base = 'https://pulse.team.example'
 
 test('system language fallback and live workspace headers', () => {
   for (const preferred of [undefined, () => [], () => ['fr'], () => { throw Error() }]) {

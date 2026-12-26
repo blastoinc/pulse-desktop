@@ -108,6 +108,10 @@ if (process.isMainFrame) {
     save: preferences => ipcRenderer.invoke('desktop:save', preferences),
     /** @param {Preferences} preferences */
     connect: preferences => ipcRenderer.invoke('desktop:connect', preferences),
+    startQr: workspace => ipcRenderer.invoke('desktop:qr-start', workspace),
+    cancelQr: () => ipcRenderer.invoke('desktop:qr-cancel'),
+    password: credentials => ipcRenderer.invoke('desktop:password', credentials),
+    onQr: listener => subscribe('desktop:qr', listener),
     reset: () => ipcRenderer.invoke('desktop:reset'),
     /** @param {Idea & {score:number}} idea @returns {Promise<boolean>} */
     notifyPulseScore: idea => ipcRenderer.invoke('pulse:score', idea),

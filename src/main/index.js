@@ -6,9 +6,11 @@ const { partition, themePayload, syncHeaders, acceptLanguage } = require('./sess
 const { canvas, read: readProfileTheme, write: writeProfileTheme } = require('./theme')
 const { authFlows, parseAuthCallback } = require('./auth')
 const { downloads } = require('./downloads')
-const { preferences, workspaceOrigin, origin, external, within, guard } = require('./security')
-const { loginPath, createRequest, ssoManager } = require('./sso')
+const { preferences, workspaceOrigin, external, within, guard, normalizeBlastoUrl, loginOrigin } = require('./security')
+const { loginPath, createRequest, ssoManager, discoverCore, tokenClient } = require('./sso')
+const { createQrClient, createCoreRequest, sessionFromApproval } = require('./qr')
 const { createStore, createVault, languages, themes } = require('./store')
+const { createAccountStore } = require('./accounts')
 const { register, helpRoutes } = require('./deep-links')
 const { createSwitcher, installed } = require('./switcher')
 const { attachHeader } = require('./header')
@@ -28,9 +30,19 @@ const preload = path.join(appRoot, compiled ? 'preload.js' : 'preload/index.js')
 const headerPage = pathToFileURL(path.join(appRoot, 'renderer/header.html')).href
 const headerPreload = path.join(appRoot, compiled ? 'header-preload.js' : 'preload/header.js')
 let workspaceContents, header, pendingOrigin
-let win, store, tray, update, safe, quitting, pending, checked
+let win, store, tray, update, safe, quitting, pending, checked, accounts
 let status = 'offline'
+let addingAccount = false
+let restoring, restoreAgain
+// A new session that the shared account file does not hold yet.
+let unsaved = false
+let signingOut = false
 let attempt = 0
+let qrFlow = 0
+let loginFlow = 0
+let qrChallenge
+let qrTimer
+const coreRequest = () => createCoreRequest(electron.net)
 const config = () => store.get()
 const locale = () => i18n(config().language, systemLanguages(app))
 const open = link => external(link) ? shell.openExternal(external(link)) : Promise.reject(new Error('URL'))
@@ -154,7 +166,7 @@ function refresh() {
     syncTheme()
   }
   const actions = {
-    ...config(), status, visit, update, t, sso: sso.enabled(), signIn, signOut,
+    ...config(), status, visit, update, t, sso: sso.enabled(), signIn, signOut: signOutCurrent,
     find: () => send('pulse:find', findLabels()),
     history(offset) {
       const history = workspaceContents.navigationHistory
@@ -213,18 +225,21 @@ async function signIn(transport) {
   return true
 }
 
-async function signOut() {
+/** Ends the current session and the Core sessions of these saved accounts. False means that one was not confirmed. */
+async function signOut(saved) {
   const source = ssoWorkspace()
-  if (!source) return
+  const current = sso.snapshot()
   switcher.clear()
   // The first call drops the token at once, so the second ends a session made in this window.
-  const results = await Promise.all([sso.signOut(), isolated.fetch(source + '/api/auth/logout', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-    redirect: 'error', credentials: 'include', signal: AbortSignal.timeout(10000)
-  }).then(response => response.ok, () => false)])
-  if (source !== ssoWorkspace()) return
-  visit('/')
-  if (results.includes(false)) ssoMessage('ssoSignOutFailed')
+  const results = await Promise.all([
+    sso.signOut(),
+    source ? isolated.fetch(source + '/api/auth/logout', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      redirect: 'error', credentials: 'include', signal: AbortSignal.timeout(10000)
+    }).then(response => response.ok, () => false) : true,
+    ...saved.filter(account => !sameAccount(current, account)).map(sso.endSession)
+  ])
+  return !results.includes(false)
 }
 
 function receive(url) {
@@ -258,9 +273,12 @@ function createWindow() {
   })
   const workspace = new WebContentsView({ webPreferences: { ...preferences, session: isolated, preload } })
   const contents = workspaceContents = workspace.webContents
-  header = attachHeader(electron, win, workspace, headerPage, headerPreload, locale, switcher, appearance)
+  header = attachHeader(electron, win, workspace, headerPage, headerPreload, locale, switcher, appearance, accountState)
   previous?.destroy()
-  win.on('focus', () => refreshApps('focus'))
+  win.on('focus', () => {
+    refreshApps('focus')
+    restoreSharedAccount().catch(() => {})
+  })
   contents.on('did-navigate', auth.cancel)
   contents.on('did-start-navigation', ({ url, isMainFrame, isSameDocument }) => {
     // The web app opens this page after its own sign-out, so end the desktop session with it.
@@ -317,7 +335,7 @@ function createWindow() {
   })
 }
 
-async function connect(base, startup = false) {
+async function connect(base, startup = false, core = false) {
   const token = ++attempt
   status = 'checking'
   refresh()
@@ -343,13 +361,386 @@ async function connect(base, startup = false) {
   const target = pending || '/'
   pending = undefined
   load(base + target)
+  if (core) {
+    const found = await sso.find().catch(() => {})
+    if (sso.enabled()) await signIn()
+    else if (found === null && base === config().workspace) keepWorkspace()
+  } else if (!startup) {
+    keepWorkspace()
+    persistAccount().catch(() => {})
+  }
+}
+
+/** True while the person uses a workspace that they opened without a Core session. */
+const usesLocalWorkspace = () => config().configured && config().localWorkspace === config().workspace && !sso?.snapshot()
+
+/** True while a saved account must not open by itself. */
+const keepsAccountsClosed = () => usesLocalWorkspace() || config().accountsPaused
+
+/** Stays on a workspace that has no Core session to save, so a saved account does not replace it. */
+function keepWorkspace() {
+  if (sso.snapshot()) return
+  store.save({ localWorkspace: config().workspace, accountsPaused: false })
+  addingAccount = false
+  header?.update()
+}
+
+function accountState() {
+  const { accounts: saved } = accounts?.list() || { accounts: [] }
+  return { accounts: saved, activeAccountId: keepsAccountsClosed() ? null : accounts?.active()?.id || null }
 }
 
 function state() {
   const { strings, language: lang, format } = locale()
-  const { workspace, vibe, language, theme, theme_preference, recent } = config()
-  return { workspace, vibe, language, theme, theme_preference, recent, strings, lang, status, safe,
-    time: checked && format(checked) }
+  const { workspace, vibe, language, theme, theme_preference, recent, lastUrl } = config()
+  return { workspace, vibe, language, theme, theme_preference, recent, lastUrl, strings, lang, status, safe,
+    addingAccount, time: checked && format(checked), ...accountState() }
+}
+
+async function sessionCookie(base) {
+  if (!isolated || !base) return ''
+  try {
+    const cookies = await isolated.cookies.get({ url: base + '/' })
+    return cookies.find(cookie => cookie.name === 'pulse')?.value || ''
+  } catch { return '' }
+}
+
+/** Ends the open QR code. Linking a device passes false, because it does not replace a sign-in. */
+function stopQr(replacesSignIn = true) {
+  if (replacesSignIn) loginFlow++
+  qrFlow++
+  qrChallenge = undefined
+  clearTimeout(qrTimer)
+  qrTimer = undefined
+}
+
+function sendQr(payload) {
+  send('desktop:qr', payload)
+  header?.bar?.send('header:qr', payload)
+}
+
+async function coreFor(base) {
+  const core = await discoverCore(base, createRequest(electron.net), store.coreFor(base))
+  if (!core?.issuer) throw new Error('core')
+  return core.issuer
+}
+
+async function startApproveQr(workspace) {
+  const base = normalizeBlastoUrl(workspace)
+  if (!base) return { error: 'invalid' }
+  // Taken before the first wait, so another way to sign in also cancels a code that is still loading.
+  stopQr()
+  const ticket = qrFlow
+  store.remember(workspace)
+  const probeResult = await probe(base)
+  if (ticket !== qrFlow) return { cancelled: true }
+  if (!probeResult.online) return { error: 'offline' }
+  try {
+    const issuer = await coreFor(base)
+    const client = createQrClient({ request: coreRequest(), coreUrl: issuer, clientId: store.clientFor(base) })
+    const challenge = await client.create('approve')
+    if (ticket !== qrFlow) return { cancelled: true }
+    qrChallenge = { ...challenge, client, workspace: base }
+    pollApproveQr(ticket)
+    return { modules: challenge.modules, expiresAt: challenge.expiresAt, payload: challenge.payload }
+  } catch {
+    return ticket === qrFlow ? { error: 'qrFailed' } : { cancelled: true }
+  }
+}
+
+async function pollApproveQr(ticket) {
+  if (ticket !== qrFlow || !qrChallenge) return
+  try {
+    const data = await qrChallenge.client.status(qrChallenge)
+    if (ticket !== qrFlow) return
+    if (data.status === 'approved') {
+      const session = sessionFromApproval(data, qrChallenge.workspace, qrChallenge.coreUrl)
+      stopQr()
+      const attempt = loginFlow
+      const opened = Boolean(session) && await finishQrLogin(session, () => attempt === loginFlow)
+      // Another choice replaced this sign-in, so its result no longer belongs on screen.
+      if (attempt === loginFlow) sendQr(opened ? { status: 'approved' } : { error: 'qrFailed' })
+      return
+    }
+    if (['denied', 'declined', 'expired', 'cancelled'].includes(data.status)) {
+      stopQr()
+      sendQr({ error: data.status === 'expired' ? 'qrExpired' : 'qrFailed' })
+      return
+    }
+  } catch {
+    if (ticket !== qrFlow) return
+  }
+  if (Date.now() >= qrChallenge.expiresAt) {
+    stopQr()
+    sendQr({ error: 'qrExpired' })
+    return
+  }
+  qrTimer = setTimeout(() => pollApproveQr(ticket), 1500)
+  qrTimer.unref?.()
+}
+
+/** Opens an approved QR sign-in. wanted turns false once the person switches, signs out or signs in another way. */
+async function finishQrLogin(session, wanted) {
+  store.connect(session.workspace)
+  safe = false
+  status = 'online'
+  refresh()
+  await sso.find(true).catch(() => {})
+  if (!wanted() || !await sso.accept(session, wanted) || !wanted()) return false
+  addingAccount = false
+  if (session.sessionCookie) await restoreCookie({ baseUrl: session.workspace, tokens: { sessionCookie: session.sessionCookie } })
+  if (!wanted()) return false
+  await persistAccount()
+  if (!wanted()) return false
+  load(session.workspace + '/')
+  header?.update()
+  return true
+}
+
+async function startLinkQr() {
+  const session = sso?.snapshot()
+  const issuer = session?.issuer || accounts?.active()?.coreUrl
+  if (!issuer) return { error: 'qrFailed' }
+  stopQr(false)
+  const ticket = qrFlow
+  try {
+    const client = createQrClient({ request: coreRequest(), coreUrl: issuer, accessToken: await sso.token() })
+    const challenge = await client.create('link')
+    if (ticket !== qrFlow) return { cancelled: true }
+    qrChallenge = { ...challenge, client }
+    return { modules: challenge.modules, expiresAt: challenge.expiresAt, payload: challenge.payload }
+  } catch {
+    return ticket === qrFlow ? { error: 'qrFailed' } : { cancelled: true }
+  }
+}
+
+async function passwordLogin(payload) {
+  const base = normalizeBlastoUrl(payload?.workspace)
+  const username = typeof payload?.username === 'string' ? payload.username.trim() : ''
+  const password = typeof payload?.password === 'string' ? payload.password : ''
+  if (!base || !username || !password || username.length > 320 || password.length > 1024) return { error: 'invalid' }
+  // Every other way to sign in, switch or sign out moves loginFlow on, which also ends this attempt.
+  stopQr()
+  const ticket = loginFlow
+  sso.cancel()
+  store.remember(payload.workspace)
+  const result = await probe(base)
+  if (ticket !== loginFlow) return { cancelled: true }
+  if (!result.online) return { error: 'offline' }
+  try {
+    const response = await isolated.fetch(base + '/api/auth/login', {
+      method: 'POST', credentials: 'include', redirect: 'error', cache: 'no-store',
+      headers: {
+        Accept: 'application/json', 'Content-Type': 'application/json',
+        'Accept-Language': acceptLanguage(locale().language)
+      },
+      body: JSON.stringify({ email: username, username, password })
+    })
+    if (ticket !== loginFlow) return { cancelled: true }
+    if (!response.ok) return { error: 'ssoFailed' }
+  } catch {
+    return ticket === loginFlow ? { error: 'offline' } : { cancelled: true }
+  }
+  // Requests must not carry the previous person's Core token. That account stays saved.
+  sso.forget()
+  if (base !== config().workspace) switcher.clear(base)
+  store.connect(base)
+  safe = false
+  status = 'online'
+  keepWorkspace()
+  refresh()
+  load(base + '/')
+  return state()
+}
+
+async function persistAccount(options) {
+  const workspace = sso?.snapshot()?.workspace
+  if (!workspace || !accounts) return
+  const attempt = loginFlow
+  const cookie = await sessionCookie(workspace)
+  // The person may have signed out or switched while the cookie was read.
+  const session = sso.snapshot()
+  if (session?.workspace !== workspace) return
+  // Saving this account must not undo a choice made meanwhile.
+  const activate = options?.activate !== false && attempt === loginFlow
+  accounts.upsert({
+    baseUrl: session.workspace,
+    coreUrl: session.issuer,
+    clientId: session.clientId,
+    email: session.email,
+    subject: session.sub,
+    displayName: session.displayName,
+    avatarUrl: session.avatarUrl,
+    tokens: {
+      accessToken: session.access,
+      refreshToken: session.refresh,
+      expiresAt: session.expires,
+      idToken: session.idToken,
+      sessionCookie: cookie
+    }
+  }, { ...options, activate })
+  unsaved = false
+  // Until the new account is saved, returning to the window must not reopen the previous one.
+  if (activate) {
+    addingAccount = false
+    store.save({ localWorkspace: null, accountsPaused: false })
+  }
+  if (!config().accountsImported) store.save({ accountsImported: true })
+  header?.update()
+}
+
+/** Saves a session from before shared accounts once, so an empty account file is not taken for a sign-out. */
+async function importSession() {
+  if (safe || config().accountsImported) return
+  try {
+    const session = sso.snapshot()
+    if (session && !accounts.all().some(item => sameAccount(session, item))) {
+      await persistAccount({ activate: !accounts.active() })
+    } else store.save({ accountsImported: true })
+  } catch (error) { console.error('Core session not shared', error.code) }
+}
+
+/** Keeps the saved account in step with the session, so every Blasto app can use its newest tokens. */
+function sessionChanged(next, reason, previous) {
+  if (reason !== 'renewed') unsaved = reason === 'signedIn'
+  if (reason === 'signedIn') persistAccount().catch(() => {})
+  else if (reason === 'renewed') persistAccount({ activate: false }).catch(() => {})
+  else if (reason === 'ended' && previous && accounts) {
+    try {
+      const account = accounts.all().find(item => sameAccount(previous, item))
+      // Another app may already have a new session for this account. Only the ended one goes.
+      if (account) accounts.remove(account.id, previous.refresh)
+    } catch {}
+    header?.update()
+  }
+}
+
+function newerTokens(active) {
+  try {
+    const account = accounts?.all().find(item => sameAccount(active, item))
+    if (!account) return null
+    const { accessToken, refreshToken, idToken, expiresAt } = account.tokens
+    if (!refreshToken || refreshToken === active.refresh || !(expiresAt > active.expires)) return
+    return {
+      access: accessToken, refresh: refreshToken, idToken: idToken || '', expires: expiresAt,
+      clientId: tokenClient(account, active.clientId)
+    }
+  } catch {}
+}
+
+function sameAccount(session, account) {
+  if (!session || !account || session.workspace !== account.baseUrl) return false
+  if (account.subject && session.sub === account.subject) return true
+  return Boolean(account.email && session.email === account.email)
+}
+
+async function restoreCookie(account) {
+  const value = account?.tokens?.sessionCookie
+  if (!isolated || !account?.baseUrl || !value) return
+  try {
+    await isolated.cookies.set({
+      url: account.baseUrl + '/', name: 'pulse', value, path: '/', secure: account.baseUrl.startsWith('https:')
+    })
+  } catch {}
+}
+
+/** Opens the active saved account. A change that arrives meanwhile runs right after, so the last choice wins. */
+function restoreSharedAccount(force = false) {
+  if (restoring) {
+    restoreAgain = { force: force || Boolean(restoreAgain?.force) }
+    return restoring
+  }
+  restoring = (async () => {
+    for (let next = { force }; next; next = restoreAgain) {
+      restoreAgain = undefined
+      // Lets restoring be set before the first step can cause another change.
+      await null
+      await restoreOnce(next.force)
+    }
+  })().finally(() => {
+    restoring = restoreAgain = undefined
+    // Another Blasto app may have changed the saved accounts without changing the active one.
+    header?.update()
+  })
+  return restoring
+}
+
+async function restoreOnce(force) {
+  if (!accounts || signingOut || addingAccount || safe || (!force && keepsAccountsClosed())) return
+  // Saving a new sign-in takes a moment. Until then its missing account does not mean a sign-out.
+  if (!force && unsaved && sso?.snapshot()) return
+  const account = accounts.active()
+  if (!account) {
+    if (config().accountsImported && sso?.snapshot()) {
+      sso.forget()
+      store.save({ configured: false })
+      showShell('welcome')
+      header?.update()
+    }
+    return
+  }
+  const current = sso?.snapshot()
+  if (!force && sameAccount(current, account) && config().workspace === account.baseUrl && status === 'online') return
+  // The person may switch, add or sign out of an account while this one loads.
+  const wanted = () => !restoreAgain?.force && !signingOut && !addingAccount && accounts.active()?.id === account.id
+  store.connect(account.baseUrl)
+  await connect(account.baseUrl, true)
+  await sso.find().catch(() => {})
+  if (!wanted()) return
+  await restoreCookie(account)
+  if (sso.enabled()) await sso.adopt(account, wanted)
+  if (wanted() && sso.snapshot()) load(account.baseUrl + (pending || '/'))
+  header?.update()
+}
+
+async function switchAccount(id) {
+  if (typeof id !== 'string' || !accounts.setActive(id)) return false
+  stopQr()
+  // A browser sign-in that is still open must not replace the account chosen here.
+  sso.cancel()
+  addingAccount = false
+  store.save({ localWorkspace: null, accountsPaused: false })
+  await restoreSharedAccount(true)
+  return true
+}
+
+function addAccount() {
+  stopQr()
+  sso.cancel()
+  addingAccount = true
+  visit()
+  showShell('welcome')
+}
+
+function signOutCurrent() {
+  return leave(() => {
+    // A workspace without a Core session is not the active saved account, so that account stays.
+    const active = keepsAccountsClosed() ? null : accounts?.active()
+    if (active) accounts.remove(active.id)
+    return active ? [active] : []
+  })
+}
+
+function signOutEveryAccount() {
+  return leave(() => accounts?.clear() || [])
+}
+
+/** Removes saved accounts, ends their sessions, then opens the next account or the sign-in page. */
+async function leave(removeSaved) {
+  if (signingOut) return
+  signingOut = true
+  let confirmed
+  addingAccount = false
+  stopQr()
+  try { confirmed = await signOut(removeSaved()) }
+  finally { signingOut = false }
+  store.save({ localWorkspace: null })
+  if (accounts?.active() && !config().accountsPaused) await restoreSharedAccount(true)
+  else {
+    store.save({ configured: false })
+    showShell('welcome')
+  }
+  if (!confirmed) ssoMessage('ssoSignOutFailed')
 }
 
 function handle(channel, callback) {
@@ -391,7 +782,7 @@ function observeSession() {
     if (statusCode === 402 && within(url, ssoWorkspace())) switcher.suspend()
     done({})
   })
-  isolated.webRequest.onCompleted(({ url, statusCode, responseHeaders, method }) => {
+  isolated.webRequest.onCompleted(({ url, statusCode, responseHeaders, method, webContentsId }) => {
     if (!within(url, ssoWorkspace())) return
     const path = new URL(url).pathname
     if (statusCode === 402) return
@@ -404,6 +795,11 @@ function observeSession() {
     if (statusCode >= 200 && statusCode < 300 && /^\/api\/auth\/(login|register|setup|sso\/callback)$/.test(path)) {
       switcher.clear()
       refreshApps()
+      // Only a page has an ID here. passwordLogin applies its own result, unless another choice replaced it.
+      if (webContentsId !== undefined) {
+        keepWorkspace()
+        persistAccount().catch(() => {})
+      }
       pullProfileTheme().catch(() => {})
     } else if (path === '/api/entitlements/sync') refreshApps()
     else {
@@ -419,6 +815,12 @@ function bind() {
   handle('header:launch', data => switcher.launch(data?.id, data?.browser))
   handle('header:retry', () => switcher.refresh(ssoWorkspace()))
   handle('header:renew', () => switcher.renew())
+  handle('header:switch-account', id => switchAccount(id))
+  handle('header:add-account', addAccount)
+  handle('header:sign-out', () => signOutCurrent())
+  handle('header:sign-out-all', () => signOutEveryAccount())
+  handle('header:link-qr', () => startLinkQr())
+  handle('header:link-qr-cancel', () => { stopQr(false) })
   handle('pulse:revision', revision => {
     if (Number.isSafeInteger(revision) && revision >= 0) return refreshApps(revision)
   })
@@ -435,16 +837,26 @@ function bind() {
   })
   handle('desktop:connect', payload => {
     if (switcher.state().suspended) return state()
-    const { workspace, vibe } = payload || {}
-    if (!workspaceOrigin(workspace) || !origin(vibe)) return { error: 'invalid' }
-    store.save({ vibe: origin(vibe) })
-    return connect(workspaceOrigin(workspace))
+    const { workspace, vibe, core } = payload || {}
+    const base = normalizeBlastoUrl(workspace)
+    if (!base) return { error: 'invalid' }
+    stopQr()
+    store.remember(workspace)
+    const vibeOrigin = vibe ? (normalizeBlastoUrl(vibe) || loginOrigin(vibe) || workspaceOrigin(vibe)) : ''
+    if (vibe && !vibeOrigin) return { error: 'invalid' }
+    if (vibeOrigin) store.save({ vibe: vibeOrigin })
+    return connect(base, false, core !== false)
   })
+  handle('desktop:qr-start', workspace => startApproveQr(workspace))
+  handle('desktop:qr-cancel', () => { stopQr() })
+  handle('desktop:password', payload => passwordLogin(payload))
   handle('desktop:reset', () => {
     if (!safe) return
     sso.forget()
     switcher.clear(null)
     store.reset()
+    // The shared accounts belong to every Blasto app, so they stay saved but closed here.
+    if (accounts?.active()) store.save({ accountsPaused: true })
     safe = false
     pending = checked = undefined
     createWindow()
@@ -496,8 +908,9 @@ else {
   }
   app.on('before-quit', prepareQuit)
   electron.autoUpdater?.on('before-quit-for-update', prepareQuit)
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     store = createStore(path.join(app.getPath('userData'), 'settings.json'))
+    accounts = createAccountStore()
     nativeTheme.themeSource = config().theme
     safe = store.start()
     isolated = session.fromPartition(partition)
@@ -506,7 +919,7 @@ else {
     sso = ssoManager({
       workspace: ssoWorkspace, settings: config, locale, open, request: createRequest(electron.net), changed: refresh,
       vault: createVault(path.join(app.getPath('userData'), 'core-session'), electron.safeStorage),
-      accountChanged: () => switcher.clear(),
+      accountChanged: () => switcher.clear(), sessionChanged, newer: newerTokens,
       done(ok) {
         if (ok) visit('/')
         else ssoMessage('ssoFailed')
@@ -519,8 +932,10 @@ else {
     downloads(isolated, electron, locale, isWorkspace)
     nativeTheme.on('updated', () => { paintWindow(); syncTheme() })
     setTimeout(() => store.stable(), 30000).unref()
+    await importSession()
     createWindow()
     bind()
+    accounts.watch(() => restoreSharedAccount().catch(() => {}))
     tray = createTray(electron, asset('tray-icon.png'), visit)
     if (!safe && app.isPackaged && (process.platform !== 'linux' || process.env.APPIMAGE)) {
       update = updates(require('electron-updater').autoUpdater, electron.dialog, key => locale().t(key), timestamp)
@@ -529,7 +944,11 @@ else {
       showShell('checking')
       bindOrigin(pendingOrigin)
       pendingOrigin = undefined
-    } else if (safe || !config().configured) showShell(safe ? 'safe' : 'welcome')
+    } else if (safe) showShell('safe')
+    else if (accounts.active() && !keepsAccountsClosed()) {
+      showShell('checking')
+      restoreSharedAccount(true).catch(() => showShell('welcome'))
+    } else if (!config().configured) showShell('welcome')
     else {
       showShell('checking')
       connect(config().workspace, true)

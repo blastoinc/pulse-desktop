@@ -9,6 +9,46 @@ header, label {
   background: var(--blasto-surface);
   border-bottom: 1px solid var(--blasto-line);
 }
+header { justify-content: flex-start }
+.account-trigger {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  justify-content: center;
+  background: var(--blasto-module-soft);
+  color: var(--blasto-module-accent-text);
+  font-weight: 700;
+  -webkit-app-region: no-drag;
+}
+header #accounts,
+#accounts {
+  position: fixed;
+  top: 46px;
+  right: var(--left);
+  left: auto;
+  width: 280px;
+  min-width: 240px;
+  max-width: 320px;
+  border-radius: var(--blasto-radius-card);
+  padding: 8px;
+  display: grid;
+  gap: 4px;
+}
+#accounts .account { height: auto; min-height: 52px; align-items: center; padding: 8px 10px; }
+#accounts .account i {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--blasto-module-soft); color: var(--blasto-module-accent-text);
+  font-style: normal; font-weight: 700;
+}
+#accounts .account span { display: grid; min-width: 0 }
+#accounts .account small { color: var(--blasto-muted); font-size: 12px }
+#accounts .account.current { background: var(--blasto-module-soft) }
+#accounts > button:not(.account) { height: 36px; padding: 0 10px; border-radius: var(--blasto-radius-input); }
+#accounts #link-qr { display: grid; place-items: center; padding: 8px 0 }
+#accounts #link-qr svg { width: 196px; height: 196px; background: #fff; border-radius: 12px }
+#accounts h2, #accounts p { margin: 0; padding: 4px 8px; color: var(--blasto-muted); font-size: 12px }
 button, input { background: transparent; border: 0; font: inherit; color: inherit }
 button { cursor: pointer; transition: background-color 120ms ease-out }
 button:hover { background: var(--blasto-surface-hover) }

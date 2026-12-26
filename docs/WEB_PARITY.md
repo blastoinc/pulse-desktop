@@ -62,12 +62,14 @@ Appearance uses `theme_preference`: `system` (default, follows the OS), `light` 
 
 ## Shared Blasto Core sign-in
 
-A workspace uses Blasto Core when `/api/auth/me` or `/api/auth/session` returns `sso_enabled: true` with `sso_login_url: "/api/auth/sso/login"`. Desktop reads the Core origin from the redirect of that URL and checks it against `/.well-known/openid-configuration`.
+A workspace uses Blasto Core when `/api/auth/me` or `/api/auth/session` returns `sso_enabled: true` with `sso_login_url: "/api/auth/sso/login"`. Desktop reads the Core origin from the redirect of that URL and checks it against `/.well-known/openid-configuration`. The signed-out shell asks only for the self-hosted Blasto URL and starts Core sign-in in the system browser. **Sign in with QR code** creates an approve challenge at `POST /api/auth/qr/create` and polls `GET /api/auth/qr/status`. Saved accounts live in the shared Blasto account store so the other Blasto desktop apps can restore the same login. The signed-in account menu can link a mobile device with a link-mode QR code.
+
+Every change to the store holds `shared-accounts.json.lock`, so two apps cannot overwrite each other. Pulse saves the new tokens after each renewal and uses newer ones from another app first. Core ties a refresh token to the app that received it, so each account also records its `clientId`.
 
 - **Sign in with Blasto Core** in the File menu, the workspace's own sign-in link and `startOAuthFlow('core')` open Core in the system browser with Authorization Code and PKCE S256. Other Blasto apps share the Core session in that browser. `onAuthCallback` is not called. Desktop reloads the workspace when sign-in finishes.
 - Core returns to `http://127.0.0.1:<port>/auth/callback`. `startOAuthFlow('core-protocol')` uses `blasto-pulse://auth/callback` instead.
 - Desktop keeps the tokens in the main process, encrypted by the OS, and adds the access token as a Bearer header to workspace requests only. It renews the token when needed.
-- **Sign out of all Blasto apps** ends the Core session at `end_session_endpoint` with `id_token_hint`. Signing out in the web app does the same.
+- **Sign out of all Blasto apps** ends the Core session at `end_session_endpoint` with `id_token_hint`. Signing out in the web app does the same. An account from a QR code has no ID token, so its session ends at `POST /revoke`. **Sign out of all accounts** ends every saved session the same way and warns when Core does not confirm one.
 - The window may show only `/authorize`, `/api/auth/sso/*` and `/logout` on that exact Core origin.
 
 Register a public client in Core with the ID `pulse-desktop`, the app `pulse` and the redirect URIs `http://127.0.0.1:*/auth/callback` and `blasto-pulse://auth/callback`. Without that client, sign-in opens inside the window and is not shared with other apps. To use another client or to fix the Core origin, set `ssoClientId` or `coreOrigin` in `settings.json` while the app is closed. Both return to their defaults when you connect to another workspace.

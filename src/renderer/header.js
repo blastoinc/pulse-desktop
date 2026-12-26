@@ -2,6 +2,8 @@ const api = window.pulseHeader
 const header = document.querySelector('header')
 const billing = document.querySelector('main')
 let strings, apps, mac, trigger, panel, search, list, results, selected, restoreBody
+let accountTrigger, accountPanel, accounts = [], activeAccountId = null
+let qrTimer
 
 function element(tag, attributes = {}, text = '') {
   const node = document.createElement(tag)
@@ -15,7 +17,92 @@ function label(node, { id, name }) {
     element('span', {}, name))
 }
 
+function initials(account) {
+  const source = (account?.displayName || account?.email || '?').trim()
+  const parts = source.split(/\s+/).filter(Boolean)
+  return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || '?'
+}
+
+function hostOf(account) {
+  try { return new URL(account.baseUrl).host } catch { return account.baseUrl || '' }
+}
+
+function closeAccounts() {
+  if (!accountPanel) return
+  clearInterval(qrTimer)
+  qrTimer = undefined
+  api.cancelLinkQr?.()
+  accountPanel.remove()
+  accountPanel = undefined
+  accountTrigger?.setAttribute('aria-expanded', 'false')
+  if (!panel) api.expand(false)
+}
+
+function paintQr(host, modules) {
+  host.replaceChildren()
+  if (!modules?.length) return
+  const size = modules.length
+  const quiet = 4
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', [-quiet, -quiet, size + quiet * 2, size + quiet * 2].join(' '))
+  svg.setAttribute('role', 'img')
+  svg.setAttribute('aria-label', strings.linkQr)
+  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+  bg.setAttribute('x', -quiet)
+  bg.setAttribute('y', -quiet)
+  bg.setAttribute('width', size + quiet * 2)
+  bg.setAttribute('height', size + quiet * 2)
+  bg.setAttribute('fill', '#fff')
+  svg.append(bg)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (!modules[y][x]) continue
+      const cell = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+      cell.setAttribute('x', x)
+      cell.setAttribute('y', y)
+      cell.setAttribute('width', 1)
+      cell.setAttribute('height', 1)
+      cell.setAttribute('fill', '#111')
+      svg.append(cell)
+    }
+  }
+  host.append(svg)
+}
+
+async function showLinkQr() {
+  if (!accountPanel) return
+  const result = await api.startLinkQr().catch(() => ({ error: 'qrFailed' }))
+  if (result?.cancelled || !accountPanel) return
+  accountPanel.replaceChildren()
+  const title = element('h2', {}, strings.linkQr)
+  const hint = element('p', {}, strings.linkQrHint)
+  const code = element('div', { id: 'link-qr' })
+  const countdown = element('p', { id: 'link-qr-status' })
+  const refresh = element('button', { type: 'button' }, strings.qrRefresh)
+  const back = element('button', { type: 'button' }, strings.qrCancel)
+  refresh.onclick = () => showLinkQr()
+  back.onclick = () => {
+    closeAccounts()
+    accountTrigger?.click()
+  }
+  accountPanel.append(title, hint, code, countdown, refresh, back)
+  if (result?.error) {
+    countdown.textContent = strings[result.error] || strings.qrFailed
+    return
+  }
+  paintQr(code, result.modules)
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((result.expiresAt - Date.now()) / 1000))
+    countdown.textContent = strings.qrCountdown.replace('{{seconds}}', String(left))
+    if (!left) clearInterval(qrTimer)
+  }
+  clearInterval(qrTimer)
+  tick()
+  qrTimer = setInterval(tick, 1000)
+}
+
 function close() {
+  closeAccounts()
   if (!panel) return
   panel.remove()
   panel = search = undefined
@@ -110,15 +197,93 @@ async function show(quick, fromBody = false) {
   renderRows()
 }
 
+function accountRow(account, current) {
+  const row = element('button', { role: 'menuitem', class: current ? 'account current' : 'account' })
+  row.append(element('i', { 'aria-hidden': true }, initials(account)))
+  const copy = element('span')
+  copy.append(element('strong', {}, account.displayName || account.email || hostOf(account)))
+  copy.append(element('small', {}, [account.email, hostOf(account)].filter(Boolean).join(' · ')))
+  row.append(copy)
+  if (!current) row.onclick = () => act(() => api.switchAccount(account.id))
+  return row
+}
+
+/** Closes the menu first, because it covers the page that an account action opens. */
+function act(action) {
+  closeAccounts()
+  return action().catch(() => {})
+}
+
+async function showAccounts() {
+  if (accountPanel) return closeAccounts()
+  close()
+  const anchor = accountTrigger
+  await api.expand(true)
+  if (anchor !== accountTrigger || accountPanel) return
+  accountTrigger.setAttribute('aria-expanded', 'true')
+  accountPanel = element('section', { id: 'accounts', role: 'menu', 'aria-label': strings.accountMenu })
+  // None is current while a workspace without a Core session is open, so each one can be chosen.
+  const active = accounts.find(account => account.id === activeAccountId)
+  if (active) accountPanel.append(accountRow(active, true))
+  for (const account of accounts.filter(item => item.id !== active?.id)) {
+    accountPanel.append(accountRow(account, false))
+  }
+  const add = element('button', { role: 'menuitem' }, strings.addAccount)
+  add.onclick = () => act(api.addAccount)
+  accountPanel.append(add)
+  if (active) {
+    const link = element('button', { role: 'menuitem' }, strings.linkQr)
+    link.onclick = () => showLinkQr()
+    accountPanel.append(link)
+  }
+  if (active) {
+    const out = element('button', { role: 'menuitem' }, strings.signOut)
+    out.onclick = () => act(api.signOutAccount)
+    accountPanel.append(out)
+  }
+  if (accounts.length > 1) {
+    const all = element('button', { role: 'menuitem' }, strings.signOutAll)
+    all.onclick = () => act(api.signOutAll)
+    accountPanel.append(all)
+  }
+  document.body.append(accountPanel)
+}
+
+function moveAccount(key) {
+  const rows = [...accountPanel.children].filter(row => row.onclick)
+  const at = rows.indexOf(document.activeElement)
+  const next = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[key]
+  rows[(next + rows.length) % rows.length].focus()
+}
+
 function keydown(event) {
   const { key, ctrlKey, metaKey } = event
+  const several = apps.length > 1
   if ((ctrlKey || metaKey) && key.toLowerCase() === 'k') {
+    if (!several) return
     event.preventDefault()
     if (!search) show(true)
     return
   }
+  // The account menu handles its own keys, with any number of apps.
+  if (accountPanel) {
+    if (key === 'Escape') {
+      closeAccounts()
+      accountTrigger.focus()
+    } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) moveAccount(key)
+    else return
+    event.preventDefault()
+    return
+  }
+  const arrow = key === 'ArrowDown' || key === 'ArrowUp'
+  if (!panel && arrow && accountTrigger && document.activeElement === accountTrigger) {
+    event.preventDefault()
+    showAccounts().then(() => { if (accountPanel) moveAccount(key) })
+    return
+  }
+  if (!several) return
   if (!panel) {
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
+    if (arrow) {
       event.preventDefault()
       show(false).then(() => { if (panel && key === 'ArrowUp') select(-1) })
     }
@@ -134,6 +299,13 @@ function keydown(event) {
 }
 
 document.addEventListener('pointerdown', event => {
+  if (accountPanel && !accountTrigger.contains(event.target)) {
+    const rect = accountPanel.getBoundingClientRect()
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+      event.preventDefault()
+      closeAccounts()
+    }
+  }
   if (!panel || trigger.contains(event.target)) return
   const rect = panel.getBoundingClientRect()
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
@@ -151,6 +323,8 @@ api.onState(state => {
   strings = state.strings
   apps = state.apps
   mac = state.mac
+  accounts = state.accounts || []
+  activeAccountId = state.activeAccountId || null
   const active = apps.length > 1
   trigger = element(active ? 'button' : 'div', { class: 'brand' })
   label(trigger, { id: 'pulse', name: 'Blasto Pulse' })
@@ -161,9 +335,20 @@ api.onState(state => {
     trigger.setAttribute('aria-label', strings.switcher_aria_label)
     trigger.append(element('i', { 'aria-hidden': true }))
     trigger.onclick = () => panel ? close() : show(false)
-    document.addEventListener('keydown', keydown)
   }
-  header.replaceChildren(trigger)
+  document.addEventListener('keydown', keydown)
+  const current = accounts.find(account => account.id === activeAccountId)
+  if (accounts.length) {
+    accountTrigger = element('button', {
+      class: 'account-trigger', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+      'aria-label': strings.accountMenu
+    }, initials(current))
+    accountTrigger.onclick = () => showAccounts()
+    header.replaceChildren(trigger, accountTrigger)
+  } else {
+    accountTrigger = undefined
+    header.replaceChildren(trigger)
+  }
   billing.hidden = !state.suspended
   billing.replaceChildren()
   if (state.suspended) {

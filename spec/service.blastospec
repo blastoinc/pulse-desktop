@@ -6,7 +6,7 @@
   "repository": "blastoinc/pulse-desktop",
   "appId": "dev.blasto.pulse.desktop",
   "platforms": ["macOS", "Windows", "Linux"],
-  "workspace": "https://pulse.blasto.dev",
+  "workspace": "self-hosted",
   "pairsWith": "blastoinc/pulse",
   "api": {
     "version": 1,
@@ -15,7 +15,7 @@
     "probes": ["/api/capabilities", "/api/health", "/api/auth/me"],
     "features": ["pain_mining", "pulse_score", "stress_test", "planning_worksheets", "vibe_handoff", "markdown_export", "project_import", "project_sharing", "email_notifications", "offline_research", "willingness_to_pay", "incumbent_weakness", "workflow_bottlenecks", "regulatory_shifts", "clarifying_prompts"]
   },
-  "capabilities": ["native_menu", "tray", "research_launcher", "score_notifications", "vibe_handoff", "workspace_switching", "auto_update", "safe_mode", "native_downloads", "file_uploads", "spellcheck_context_menu", "locale_sync", "theme_sync", "oauth_callbacks", "find_in_page", "core_sso", "cross_app_switcher"],
+  "capabilities": ["native_menu", "tray", "research_launcher", "score_notifications", "vibe_handoff", "workspace_switching", "auto_update", "safe_mode", "native_downloads", "file_uploads", "spellcheck_context_menu", "locale_sync", "theme_sync", "oauth_callbacks", "find_in_page", "core_sso", "cross_app_switcher", "shared_accounts", "unified_login", "qr_login", "password_autofill"],
   "appSwitcher": {
     "contract": "blastoinc/branding/contracts/app-switcher-v1.json",
     "api_version": "1",
@@ -30,10 +30,53 @@
     "incoming": "blasto-pulse://open?origin=<encoded origin> via open-url, second-instance or argv",
     "origins": "HTTPS only except HTTP localhost or 127.0.0.1 with BLASTO_LOCAL_MODE=true. Core always requires HTTPS.",
     "launch": "Resolve by entitled id in main, probe native scheme through Electron or xdg-mime and send only encoded origin. Fall back to system browser.",
-    "ui": {"header":48,"pill":32,"icon":20,"popover":240,"dialog":480,"shortcut":"CmdOrCtrl+K","collapse":"Static brand only at zero or one entitled app"},
+    "ui": {"header":48,"pill":32,"icon":20,"popover":240,"dialog":480,"shortcut":"CmdOrCtrl+K","collapse":"Static brand only at zero or one entitled app","keyboard":"App shortcuts need two or more entitled apps. The account menu handles its own arrow keys, Home, End and Escape. It closes before an account action and lists accounts saved by other Blasto apps"},
     "icons": ["assets/repo-icons/command-center.svg","assets/repo-icons/core.svg","assets/repo-icons/vibe.svg","assets/repo-icons/pulse.svg","assets/repo-icons/bots.svg","assets/repo-icons/admin.svg"],
     "implementation": ["src/main/switcher.js", "src/main/header.js", "src/main/index.js", "src/main/security.js", "src/main/store.js", "src/main/api.js", "src/main/sso.js", "src/main/deep-links.js", "src/preload/index.js", "src/preload/header.js", "src/renderer/header.html", "src/renderer/header.js", "src/renderer/header.css"],
     "checks": ["test/switcher.test.js", "test/compiled.test.js", "scripts/bundle-app.js", "scripts/verify-compiled.js"]
+  },
+  "sharedAccounts": {
+    "schemaVersion": 1,
+    "file": "shared-accounts.json",
+    "key": "shared-accounts.key",
+    "override": "BLASTO_SHARED_ACCOUNTS_PATH",
+    "paths": {
+      "macOS": "~/Library/Application Support/Blasto/shared-accounts.json",
+      "Windows": "%APPDATA%\\\\Blasto\\\\shared-accounts.json",
+      "Linux": "${XDG_CONFIG_HOME:-~/.config}/Blasto/shared-accounts.json"
+    },
+    "modes": {"directory": "0700", "file": "0600"},
+    "encryption": "AES-256-GCM enc:v1:<iv_b64>:<tag_b64>:<ciphertext_b64>",
+    "id": "<normalizedBaseUrl>|<emailOrSubject>",
+    "lock": "Every change holds shared-accounts.json.lock, created exclusively and treated as abandoned after 5 seconds",
+    "client": "clientId names the Core client that owns the tokens. Renewals use that client. Details written by other Blasto apps are kept",
+    "tokens": "Sign-in and every renewal save the newest tokens. Newer tokens from another Blasto app are used before renewing. When Core refuses a refresh token, wait up to 4 seconds for another app to save its new tokens before ending the session",
+    "signOut": "Sign out ends the current Core session. Sign out of all accounts ends every saved Core session with POST /revoke, and a warning appears when Core does not confirm one",
+    "restore": "On launch, window focus and shared file changes, restore activeAccountId or the most recently used account. Save a Core session from an earlier version once before an empty account file can mean a sign-out. A new sign-in that is still being saved is neither signed out nor replaced",
+    "localWorkspace": "A workspace opened without a Core session stays open across focus and restarts until the person chooses a saved account, signs in with Core or signs out",
+    "reset": "A recovery reset leaves shared accounts saved for the other Blasto apps. Pulse opens none of them until the person chooses one or signs in",
+    "attempts": "Switching accounts, signing out or starting another sign-in ends a pending QR or password sign-in, also after a phone approved the QR code. A password sign-in drops the previous Core session, whose account stays saved. QR approval uses the client and any coreOrigin of the workspace being signed in to. Another workspace never inherits them. Polling stops when the code expires",
+    "apps": ["bots-desktop", "vibe-desktop", "pulse-desktop", "command-center-desktop", "forge-desktop", "node-desktop"]
+  },
+  "unifiedLogin": {
+    "field": "Blasto URL",
+    "normalize": "Bare hostnames, with or without a port, become HTTPS. Explicit http://localhost and http://127.0.0.1 are allowed.",
+    "primary": "Sign in with Blasto Core",
+    "defaults": "No hosted Blasto URL is used as a default or fallback",
+    "retry": "Shown only after a connection or sign-in error",
+    "qr": "Sign in with QR code",
+    "password": "Username and password fields use autocomplete username and current-password"
+  },
+  "qrLogin": {
+    "protocol": "blasto://qr-login?v=1",
+    "create": "POST /api/auth/qr/create",
+    "status": "GET /api/auth/qr/status",
+    "client": "The status request sends clientId, so Core issues tokens for Pulse",
+    "cancel": "Another sign-in, an account switch or a sign-out cancels the current code. Adding or switching accounts also cancels a browser sign-in that is still open",
+    "pollHeader": "X-QR-Poll-Token",
+    "approve": {"mode": "approve", "payload": "blasto://qr-login?v=1&core=<encodedCoreUrl>&mode=approve&challenge=<challengeId>"},
+    "link": {"mode": "link", "payload": "blasto://qr-login?v=1&core=<encodedCoreUrl>&mode=link&code=<code>", "code": "Read from the qrUri that Core returns", "menu": "Link a mobile device (QR code)"},
+    "approved": "Sign in automatically and save the account in shared-accounts.json"
   },
   "protocol": "blasto-pulse://",
   "webParity": {
@@ -52,7 +95,7 @@
       "browser": "system",
       "fallback": "Sign in inside the window when Core does not redirect back to the desktop client or the browser cannot open",
       "windowRoutes": ["/authorize", "/api/auth/sso/*", "/logout"],
-      "tokens": {"storage": "Electron safeStorage, or memory without OS encryption", "sentTo": "workspace origin only", "exposedToWeb": false, "refresh": "single use, shared by concurrent requests"},
+      "tokens": {"storage": "Shared Blasto account store with AES-256-GCM, plus Electron safeStorage for the local Core session", "sentTo": "workspace origin only", "exposedToWeb": false, "refresh": "single use, shared by concurrent requests"},
       "signOut": {"endpoint": "end_session_endpoint", "idTokenHint": true, "scope": "all Blasto apps"},
       "withoutCore": "Password and token sign-in are unchanged"
     },
