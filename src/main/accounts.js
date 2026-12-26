@@ -88,13 +88,24 @@ function atomicWrite(file, data, mode = 0o600) {
   restrict(file, mode)
 }
 
+/** Reads the key file. Another Blasto app that starts for the first time may have created it but not filled it yet. */
+function finishedKey(file) {
+  const until = Math.min(Date.now(), fs.statSync(file).mtimeMs) + 5000
+  let key = fs.readFileSync(file)
+  while (key.length < 32 && Date.now() < until) {
+    sleep(20)
+    key = fs.readFileSync(file)
+  }
+  return key
+}
+
 function loadKey(dir) {
   const file = path.join(dir, 'shared-accounts.key')
   if (!fs.existsSync(file)) {
     try { fs.writeFileSync(file, randomBytes(32), { flag: 'wx', mode: 0o600 }) }
     catch (error) { if (error.code !== 'EEXIST') throw error }
   }
-  const key = fs.readFileSync(file)
+  const key = finishedKey(file)
   if (key.length !== 32) throw new Error('Shared account key is invalid')
   restrict(file, 0o600)
   return key
@@ -299,6 +310,20 @@ function createAccountStore(file = sharedAccountsPath()) {
     return account
   })
 
+  /** Saves tokens renewed for an account that is no longer open. Skips one that was removed or already has other tokens. */
+  const renew = locked((spent, session) => {
+    const state = read()
+    const account = state.accounts.find(item => spent && item.tokens.refreshToken === spent)
+    if (!account) return null
+    Object.assign(account.tokens, {
+      accessToken: session.access, refreshToken: session.refresh, expiresAt: session.expires,
+      ...(session.idToken && { idToken: session.idToken })
+    })
+    account.clientId = session.clientId
+    write(state)
+    return account
+  })
+
   const setActive = locked(id => {
     const state = read()
     const account = state.accounts.find(item => item.id === id)
@@ -350,7 +375,7 @@ function createAccountStore(file = sharedAccountsPath()) {
   }
 
   read()
-  return { path: file, list, all, active, upsert, setActive, remove, clear, watch, close, reload: read }
+  return { path: file, list, all, active, upsert, renew, setActive, remove, clear, watch, close, reload: read }
 }
 
 module.exports = {

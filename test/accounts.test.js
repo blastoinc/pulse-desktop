@@ -220,3 +220,57 @@ test('login shell keeps one Blasto URL field and hides retry until an error', ()
   assert.match(js, /strings.retry/)
   assert.match(js, /failed \|\| state.status === 'offline' \? 'retry' : 'ssoSignIn'/)
 })
+
+test('a key file that another app is still writing is waited for, but not one it abandoned', t => {
+  const dir = scratch(t)
+  const file = path.join(dir, 'shared-accounts.json'), keyFile = path.join(dir, 'shared-accounts.key')
+  const account = {
+    baseUrl: 'https://one.example.test', coreUrl: 'https://core.example.test', email: 'ada@example.test', sub: 'ada',
+    subject: 'ada', id: 'https://one.example.test|ada@example.test', tokens: { accessToken: 'one', refreshToken: 'two', expiresAt: Date.now() }
+  }
+  const key = require('node:crypto').randomBytes(32)
+  fs.writeFileSync(keyFile, '')
+  const writer = require('node:child_process').spawn(process.execPath,
+    ['-e', "setTimeout(() => require('node:fs').writeFileSync(process.argv[1], Buffer.from(process.argv[2], 'hex')), 100)",
+      keyFile, key.toString('hex')])
+  t.after(() => writer.kill())
+  createAccountStore(file).upsert(account)
+  assert.deepEqual(fs.readFileSync(keyFile), key)
+  assert.equal(createAccountStore(file).active().tokens.accessToken, 'one')
+  fs.writeFileSync(keyFile, '')
+  const old = new Date(Date.now() - 60000)
+  fs.utimesSync(keyFile, old, old)
+  const started = Date.now()
+  assert.throws(() => createAccountStore(file).upsert(account))
+  assert.ok(Date.now() - started < 4000)
+})
+
+test('tokens renewed for an account that is no longer open are saved without opening it', t => {
+  const file = path.join(scratch(t), 'shared-accounts.json')
+  const store = createAccountStore(file)
+  const make = name => ({
+    id: 'https://one.example.test|' + name, baseUrl: 'https://one.example.test', coreUrl: 'https://core.example.test', email: name,
+    displayName: name, avatarUrl: '', sub: name, subject: name, clientId: 'first-app',
+    tokens: { accessToken: name + '-access', refreshToken: name + '-refresh', expiresAt: 1000 }
+  })
+  store.upsert(make('ada@example.test'))
+  store.upsert(make('bob@example.test'))
+  const read = () => {
+    const fresh = createAccountStore(file)
+    return [fresh.active().email, fresh.all().find(account => account.email === 'ada@example.test')]
+  }
+  const renewed = { access: 'new', refresh: 'next', idToken: 'id', expires: Date.now() + 300000, clientId: 'second-app' }
+  store.renew('unknown', renewed)
+  store.renew(null, renewed)
+  assert.equal(read()[1].tokens.accessToken, 'ada@example.test-access')
+  store.renew('ada@example.test-refresh', renewed)
+  const [active, ada] = read()
+  assert.equal(active, 'bob@example.test')
+  assert.deepEqual([ada.tokens.accessToken, ada.tokens.refreshToken, ada.tokens.idToken, ada.clientId], ['new', 'next', 'id', 'second-app'])
+  // Newer tokens and a removed account both stay as they are.
+  store.renew('ada@example.test-refresh', { ...renewed, access: 'late' })
+  assert.equal(read()[1].tokens.accessToken, 'new')
+  store.remove(ada.id)
+  store.renew('next', renewed)
+  assert.equal(read()[1], undefined)
+})

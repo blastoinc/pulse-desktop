@@ -920,6 +920,7 @@ else {
       workspace: ssoWorkspace, settings: config, locale, open, request: createRequest(electron.net), changed: refresh,
       vault: createVault(path.join(app.getPath('userData'), 'core-session'), electron.safeStorage),
       accountChanged: () => switcher.clear(), sessionChanged, newer: newerTokens,
+      keep(next, spent) { try { accounts?.renew(spent, next) } catch {} },
       done(ok) {
         if (ok) visit('/')
         else ssoMessage('ssoFailed')
