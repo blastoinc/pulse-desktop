@@ -11,16 +11,43 @@
 </head>
 <body>
 <main>
-  <header><img src="../../assets/icon.svg" width="44" height="44" alt=""><span data-key="appName"></span></header>
+  <header>
+    <img src="../../assets/icon.svg" width="44" height="44" alt="">
+    <span data-key="appName"></span>
+  </header>
   <h1 aria-live="polite"></h1>
   <aside hidden><p data-key="warning"></p><button id="reset" data-key="reset"></button></aside>
-  <p data-key="hint"></p>
-  <p data-key="signIn"></p>
-  <form novalidate>
-    <label><span data-key="workspace"></span><input id="workspace" type="url" list="recent" required spellcheck="false"></label>
-    <datalist id="recent"></datalist>
-    <label><span data-key="vibe"></span><input id="vibe" type="url" required spellcheck="false"></label>
-    <section>
+  <p id="hint" data-key="loginHint"></p>
+  <form id="login" method="post" novalidate>
+    <label>
+      <span data-key="blastoUrl"></span>
+      <input id="workspace" name="url" type="text" inputmode="url" required spellcheck="false" autocomplete="url">
+    </label>
+    <small role="status"></small>
+    <button type="submit" disabled></button>
+    <button type="button" id="qr-start" data-key="qrSignIn"></button>
+    <section id="qr" hidden>
+      <p data-key="qrHint"></p>
+      <div id="qr-code" aria-live="polite"></div>
+      <p id="qr-status"></p>
+      <button type="button" id="qr-refresh" data-key="qrRefresh"></button>
+      <button type="button" id="qr-cancel" data-key="qrCancel"></button>
+    </section>
+    <button type="button" id="more-toggle" data-key="moreOptions" aria-expanded="false" aria-controls="more"></button>
+  </form>
+    <section id="more" hidden>
+      <form id="password-login" method="post" novalidate>
+        <label>
+          <span data-key="username"></span>
+          <input id="username" name="username" type="text" autocomplete="username" spellcheck="false">
+        </label>
+        <label>
+          <span data-key="password"></span>
+          <input id="password" name="password" type="password" autocomplete="current-password">
+        </label>
+        <button type="submit" id="password-submit" data-key="passwordSignIn"></button>
+      </form>
+      <label><span data-key="vibe"></span><input id="vibe" type="text" inputmode="url" spellcheck="false"></label>
       <label><span data-key="language"></span><select id="language">
         <option value="auto" data-key="auto"></option><option value="en" data-key="en"></option><option value="es" data-key="es"></option>
       </select></label>
@@ -33,10 +60,8 @@
         </div>
         <input id="theme" type="hidden" value="system">
       </fieldset>
+      <button type="button" id="open-workspace" data-key="openWorkspace"></button>
     </section>
-    <small role="status"></small>
-    <button type="submit" disabled></button>
-  </form>
 </main>
 </body>
 </html>

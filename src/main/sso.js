@@ -88,6 +88,14 @@ function idClaims(token, { issuer, clientId, nonce, sub }) {
   return claims
 }
 
+function profileFromClaims(claims = {}) {
+  const email = typeof claims.email === 'string' ? claims.email.trim() : ''
+  const displayName = typeof claims.name === 'string' ? claims.name.trim() : ''
+  const avatarUrl = typeof claims.picture === 'string' ? claims.picture.trim() : ''
+  const sub = typeof claims.sub === 'string' ? claims.sub.trim() : ''
+  return { email, displayName, avatarUrl, sub }
+}
+
 /** Trades a code or refresh token for a session. An error with refused set means that Core ended the grant. */
 async function exchange(request, grant, fields) {
   const { status, data } = await request(grant.tokenUrl, { client_id: grant.clientId, ...fields })
@@ -97,13 +105,14 @@ async function exchange(request, grant, fields) {
   if (!text(data?.access_token) || !text(data.id_token) || !/^bearer$/i.test(data.token_type)) {
     throw new Error('Invalid Core token response')
   }
-  const { sub } = idClaims(data.id_token, grant)
+  const claims = idClaims(data.id_token, grant)
   const { workspace, issuer, clientId, tokenUrl, logoutUrl } = grant
   return {
-    workspace, issuer, clientId, tokenUrl, logoutUrl, sub,
+    workspace, issuer, clientId, tokenUrl, logoutUrl, sub: claims.sub,
     access: data.access_token, idToken: data.id_token,
     refresh: text(data.refresh_token) ? data.refresh_token : grant.refresh ?? null,
-    expires: Date.now() + (data.expires_in > 0 ? data.expires_in : 300) * 1000
+    expires: Date.now() + (data.expires_in > 0 ? data.expires_in : 300) * 1000,
+    ...profileFromClaims(claims)
   }
 }
 
@@ -111,8 +120,7 @@ async function exchange(request, grant, fields) {
 function ssoManager({ workspace, settings, locale, request, open, vault, changed, done, accountChanged = () => {} }) {
   let found, flow, refreshing
   let session = vault.read()
-  if (!['workspace', 'issuer', 'clientId', 'tokenUrl', 'sub', 'access', 'idToken'].every(key => text(session?.[key])) ||
-      !Number.isFinite(session.expires)) session = null
+  if (!validSession(session)) session = null
 
   const known = () => found && found.workspace === workspace() ? found : null
   // A workspace that stopped using Core must see its own sign-in, not a Core token.
@@ -246,12 +254,74 @@ function ssoManager({ workspace, settings, locale, request, open, vault, changed
     } catch { return false }
   }
 
+  function snapshot() {
+    return current() ? { ...session } : null
+  }
+
+  /** Accepts tokens from an approved QR challenge for the current workspace. */
+  async function accept(input) {
+    if (!input || input.workspace !== workspace()) return false
+    const core = await find(true)
+    if (!core) return false
+    const next = {
+      workspace: input.workspace,
+      issuer: core.issuer,
+      clientId: settings().ssoClientId,
+      tokenUrl: core.tokenUrl,
+      logoutUrl: core.logoutUrl,
+      sub: input.sub || input.email || '',
+      access: input.access || '',
+      refresh: input.refresh || null,
+      idToken: input.idToken || '',
+      expires: Number(input.expires) || 0,
+      email: input.email || '',
+      displayName: input.displayName || '',
+      avatarUrl: input.avatarUrl || ''
+    }
+    if (!validSession(next)) return false
+    save(next)
+    if (!text(next.access) || Date.now() >= next.expires - 30000) await token()
+    return !!current()
+  }
+
+  /** Restores a shared-account session for the current workspace. */
+  async function adopt(account) {
+    if (!account || account.baseUrl !== workspace()) return false
+    const core = await find(true)
+    if (!core) return false
+    const next = {
+      workspace: account.baseUrl,
+      issuer: core.issuer,
+      clientId: settings().ssoClientId,
+      tokenUrl: core.tokenUrl,
+      logoutUrl: core.logoutUrl,
+      sub: account.subject || account.email || '',
+      access: account.tokens?.accessToken || '',
+      refresh: account.tokens?.refreshToken || null,
+      idToken: account.tokens?.idToken || '',
+      expires: Number(account.tokens?.expiresAt) || 0,
+      email: account.email || '',
+      displayName: account.displayName || '',
+      avatarUrl: account.avatarUrl || ''
+    }
+    if (!text(next.access) && !text(next.refresh)) return false
+    if (!text(next.sub)) next.sub = account.email || 'shared'
+    save(next)
+    if (!text(next.access) || Date.now() >= next.expires - 30000) await token()
+    return !!current()
+  }
+
   return {
-    find, signIn, signOut, token, forget, cancel,
+    find, signIn, signOut, token, forget, cancel, snapshot, adopt, accept,
     enabled: () => !!known()?.core,
     allows: url => coreRoute(url, known()?.core?.issuer),
     receive: data => !!data && flow?.transport === 'protocol' && !!flow.complete?.(data)
   }
 }
 
-module.exports = { loginPath, createRequest, discoverCore, pkce, idClaims, ssoManager }
+function validSession(session) {
+  return ['workspace', 'issuer', 'clientId', 'tokenUrl', 'sub'].every(key => text(session?.[key])) &&
+    (text(session.access) || text(session.refresh)) && Number.isFinite(session.expires)
+}
+
+module.exports = { loginPath, createRequest, discoverCore, pkce, idClaims, profileFromClaims, ssoManager }

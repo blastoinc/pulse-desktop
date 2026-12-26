@@ -1,6 +1,6 @@
 const { preferences } = require('./security')
 
-function attachHeader({ WebContentsView }, win, workspace, page, preload, locale, switcher, theme = () => ({})) {
+function attachHeader({ WebContentsView }, win, workspace, page, preload, locale, switcher, theme = () => ({}), accounts = () => ({})) {
   const view = new WebContentsView({ webPreferences: { ...preferences, preload } })
   view.setBackgroundColor('#00000000')
   win.contentView.addChildView(workspace)
@@ -25,18 +25,21 @@ function attachHeader({ WebContentsView }, win, workspace, page, preload, locale
       else body.removeListener('before-input-event', shortcut)
       listening = active
     }
-    const key = JSON.stringify([language, state, theme()])
+    const accountState = accounts()
+    const key = JSON.stringify([language, state, theme(), accountState])
     if (previous === key) return
     expanded = false
     layout()
     if (bar.getURL() === page) {
       previous = key
-      bar.send('header:state', { ...state, language, strings, mac: process.platform === 'darwin', theme: theme() })
+      bar.send('header:state', {
+        ...state, ...accountState, language, strings, mac: process.platform === 'darwin', theme: theme()
+      })
       if (state.suspended) bar.focus()
     }
   }
   function expand(value) {
-    if (typeof value !== 'boolean' || (value && switcher.state().apps.length <= 1)) return
+    if (typeof value !== 'boolean') return
     expanded = value
     layout()
     if (value) bar.focus()

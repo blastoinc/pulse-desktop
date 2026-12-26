@@ -6,7 +6,7 @@ function createTray({ Tray, Menu }, icon, visit) {
     const { t, workspace, status } = actions
     tray.setToolTip(t('title', { status: t(status) }))
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: t(status) + ' · ' + new URL(workspace).host, enabled: false },
+      { label: t(status) + (workspace ? ' · ' + new URL(workspace).host : ''), enabled: false },
       ...shortcuts(actions), languageMenu(actions), { label: t('quit'), role: 'quit' }
     ]))
   }

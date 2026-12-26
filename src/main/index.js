@@ -6,9 +6,11 @@ const { partition, themePayload, syncHeaders, acceptLanguage } = require('./sess
 const { canvas, read: readProfileTheme, write: writeProfileTheme } = require('./theme')
 const { authFlows, parseAuthCallback } = require('./auth')
 const { downloads } = require('./downloads')
-const { preferences, workspaceOrigin, origin, external, within, guard } = require('./security')
-const { loginPath, createRequest, ssoManager } = require('./sso')
+const { preferences, workspaceOrigin, external, within, guard, normalizeBlastoUrl, loginOrigin } = require('./security')
+const { loginPath, createRequest, ssoManager, discoverCore } = require('./sso')
+const { createQrClient, createCoreRequest, sessionFromApproval } = require('./qr')
 const { createStore, createVault, languages, themes } = require('./store')
+const { createAccountStore } = require('./accounts')
 const { register, helpRoutes } = require('./deep-links')
 const { createSwitcher, installed } = require('./switcher')
 const { attachHeader } = require('./header')
@@ -28,9 +30,15 @@ const preload = path.join(appRoot, compiled ? 'preload.js' : 'preload/index.js')
 const headerPage = pathToFileURL(path.join(appRoot, 'renderer/header.html')).href
 const headerPreload = path.join(appRoot, compiled ? 'header-preload.js' : 'preload/header.js')
 let workspaceContents, header, pendingOrigin
-let win, store, tray, update, safe, quitting, pending, checked
+let win, store, tray, update, safe, quitting, pending, checked, accounts
 let status = 'offline'
+let addingAccount = false
+let restoring = false
 let attempt = 0
+let qrFlow = 0
+let qrChallenge
+let qrTimer
+const coreRequest = () => createCoreRequest(electron.net)
 const config = () => store.get()
 const locale = () => i18n(config().language, systemLanguages(app))
 const open = link => external(link) ? shell.openExternal(external(link)) : Promise.reject(new Error('URL'))
@@ -154,7 +162,7 @@ function refresh() {
     syncTheme()
   }
   const actions = {
-    ...config(), status, visit, update, t, sso: sso.enabled(), signIn, signOut,
+    ...config(), status, visit, update, t, sso: sso.enabled(), signIn, signOut: signOutCurrent,
     find: () => send('pulse:find', findLabels()),
     history(offset) {
       const history = workspaceContents.navigationHistory
@@ -258,9 +266,12 @@ function createWindow() {
   })
   const workspace = new WebContentsView({ webPreferences: { ...preferences, session: isolated, preload } })
   const contents = workspaceContents = workspace.webContents
-  header = attachHeader(electron, win, workspace, headerPage, headerPreload, locale, switcher, appearance)
+  header = attachHeader(electron, win, workspace, headerPage, headerPreload, locale, switcher, appearance, accountState)
   previous?.destroy()
-  win.on('focus', () => refreshApps('focus'))
+  win.on('focus', () => {
+    refreshApps('focus')
+    restoreSharedAccount().catch(() => {})
+  })
   contents.on('did-navigate', auth.cancel)
   contents.on('did-start-navigation', ({ url, isMainFrame, isSameDocument }) => {
     // The web app opens this page after its own sign-out, so end the desktop session with it.
@@ -317,7 +328,7 @@ function createWindow() {
   })
 }
 
-async function connect(base, startup = false) {
+async function connect(base, startup = false, core = false) {
   const token = ++attempt
   status = 'checking'
   refresh()
@@ -337,19 +348,258 @@ async function connect(base, startup = false) {
   }
   store.connect(base)
   safe = false
+  addingAccount = false
   if (changed) createWindow()
   status = 'online'
   refresh()
   const target = pending || '/'
   pending = undefined
   load(base + target)
+  if (core) {
+    await sso.find().catch(() => {})
+    if (sso.enabled()) await signIn()
+  } else if (!startup) {
+    persistAccount().catch(() => {})
+  }
+}
+
+function accountState() {
+  const snapshot = accounts?.list() || { accounts: [], activeAccountId: null }
+  return { accounts: snapshot.accounts, activeAccountId: snapshot.activeAccountId }
 }
 
 function state() {
   const { strings, language: lang, format } = locale()
-  const { workspace, vibe, language, theme, theme_preference, recent } = config()
-  return { workspace, vibe, language, theme, theme_preference, recent, strings, lang, status, safe,
-    time: checked && format(checked) }
+  const { workspace, vibe, language, theme, theme_preference, recent, lastUrl } = config()
+  return { workspace, vibe, language, theme, theme_preference, recent, lastUrl, strings, lang, status, safe,
+    addingAccount, time: checked && format(checked), ...accountState() }
+}
+
+async function sessionCookie(base) {
+  if (!isolated || !base) return ''
+  try {
+    const cookies = await isolated.cookies.get({ url: base + '/' })
+    return cookies.find(cookie => cookie.name === 'pulse')?.value || ''
+  } catch { return '' }
+}
+
+function stopQr() {
+  qrFlow++
+  qrChallenge = undefined
+  clearTimeout(qrTimer)
+  qrTimer = undefined
+}
+
+function sendQr(payload) {
+  send('desktop:qr', payload)
+  header?.bar?.send('header:qr', payload)
+}
+
+async function coreFor(base) {
+  const core = await discoverCore(base, createRequest(electron.net), null)
+  if (!core?.issuer) throw new Error('core')
+  return core.issuer
+}
+
+async function startApproveQr(workspace) {
+  const base = normalizeBlastoUrl(workspace)
+  if (!base) return { error: 'invalid' }
+  store.remember(workspace)
+  const probeResult = await probe(base)
+  if (!probeResult.online) return { error: 'offline' }
+  stopQr()
+  const ticket = qrFlow
+  try {
+    const issuer = await coreFor(base)
+    const client = createQrClient({ request: coreRequest(), coreUrl: issuer })
+    const challenge = await client.create('approve')
+    if (ticket !== qrFlow) return { error: 'qrFailed' }
+    qrChallenge = { ...challenge, client, workspace: base }
+    pollApproveQr(ticket)
+    return { modules: challenge.modules, expiresAt: challenge.expiresAt, payload: challenge.payload }
+  } catch {
+    return { error: 'qrFailed' }
+  }
+}
+
+async function pollApproveQr(ticket) {
+  if (ticket !== qrFlow || !qrChallenge) return
+  try {
+    const data = await qrChallenge.client.status(qrChallenge)
+    if (ticket !== qrFlow) return
+    if (data.status === 'approved') {
+      const session = sessionFromApproval(data, qrChallenge.workspace, qrChallenge.coreUrl)
+      stopQr()
+      if (!session || !await finishQrLogin(session)) {
+        sendQr({ error: 'qrFailed' })
+        return
+      }
+      sendQr({ status: 'approved' })
+      return
+    }
+    if (['denied', 'declined', 'expired', 'cancelled'].includes(data.status)) {
+      stopQr()
+      sendQr({ error: data.status === 'expired' ? 'qrExpired' : 'qrFailed' })
+      return
+    }
+  } catch {
+    if (ticket !== qrFlow) return
+  }
+  qrTimer = setTimeout(() => pollApproveQr(ticket), 1500)
+  qrTimer.unref?.()
+}
+
+async function finishQrLogin(session) {
+  store.connect(session.workspace)
+  safe = false
+  addingAccount = false
+  status = 'online'
+  refresh()
+  await sso.find(true).catch(() => {})
+  if (!await sso.accept(session)) return false
+  if (session.sessionCookie) await restoreCookie({ baseUrl: session.workspace, tokens: { sessionCookie: session.sessionCookie } })
+  await persistAccount()
+  load(session.workspace + '/')
+  header?.update()
+  return true
+}
+
+async function startLinkQr() {
+  const session = sso?.snapshot()
+  const issuer = session?.issuer || accounts?.active()?.coreUrl
+  if (!issuer) return { error: 'qrFailed' }
+  stopQr()
+  try {
+    const client = createQrClient({
+      request: coreRequest(), coreUrl: issuer, accessToken: session?.access || await sso.token()
+    })
+    const challenge = await client.create('link')
+    qrChallenge = { ...challenge, client }
+    return { modules: challenge.modules, expiresAt: challenge.expiresAt, payload: challenge.payload }
+  } catch {
+    return { error: 'qrFailed' }
+  }
+}
+
+async function passwordLogin(payload) {
+  const base = normalizeBlastoUrl(payload?.workspace)
+  const username = typeof payload?.username === 'string' ? payload.username.trim() : ''
+  const password = typeof payload?.password === 'string' ? payload.password : ''
+  if (!base || !username || !password || username.length > 320 || password.length > 1024) return { error: 'invalid' }
+  store.remember(payload.workspace)
+  const result = await probe(base)
+  if (!result.online) return { error: 'offline' }
+  store.connect(base)
+  try {
+    const response = await isolated.fetch(base + '/api/auth/login', {
+      method: 'POST', credentials: 'include', redirect: 'error', cache: 'no-store',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: username, username, password })
+    })
+    if (!response.ok) return { error: 'ssoFailed' }
+  } catch {
+    return { error: 'offline' }
+  }
+  safe = false
+  addingAccount = false
+  status = 'online'
+  refresh()
+  load(base + '/')
+  persistAccount().catch(() => {})
+  return state()
+}
+
+async function persistAccount() {
+  const session = sso?.snapshot()
+  if (!session || !accounts) return
+  accounts.upsert({
+    baseUrl: session.workspace,
+    coreUrl: session.issuer,
+    email: session.email,
+    subject: session.sub,
+    displayName: session.displayName,
+    avatarUrl: session.avatarUrl,
+    tokens: {
+      accessToken: session.access,
+      refreshToken: session.refresh,
+      expiresAt: session.expires,
+      idToken: session.idToken,
+      sessionCookie: await sessionCookie(session.workspace)
+    }
+  })
+  header?.update()
+}
+
+function sameAccount(session, account) {
+  if (!session || !account || session.workspace !== account.baseUrl) return false
+  if (account.subject && session.sub === account.subject) return true
+  return Boolean(account.email && session.email === account.email)
+}
+
+async function restoreCookie(account) {
+  const value = account?.tokens?.sessionCookie
+  if (!isolated || !account?.baseUrl || !value) return
+  try {
+    await isolated.cookies.set({
+      url: account.baseUrl + '/', name: 'pulse', value, path: '/', secure: account.baseUrl.startsWith('https:')
+    })
+  } catch {}
+}
+
+async function restoreSharedAccount(force = false) {
+  if (!accounts || restoring || addingAccount || safe) return
+  const account = accounts.active()
+  if (!account) {
+    if (sso?.snapshot()) {
+      sso.forget()
+      store.save({ configured: false })
+      showShell('welcome')
+      header?.update()
+    }
+    return
+  }
+  const current = sso?.snapshot()
+  if (!force && sameAccount(current, account) && config().workspace === account.baseUrl && status === 'online') return
+  restoring = true
+  try {
+    store.connect(account.baseUrl)
+    await connect(account.baseUrl, true)
+    await sso.find().catch(() => {})
+    await restoreCookie(account)
+    if (sso.enabled()) await sso.adopt(account)
+    if (sso.snapshot()) load(account.baseUrl + (pending || '/'))
+    header?.update()
+  } finally { restoring = false }
+}
+
+async function switchAccount(id) {
+  if (typeof id !== 'string' || !accounts.setActive(id)) return false
+  addingAccount = false
+  await restoreSharedAccount(true)
+  return true
+}
+
+function addAccount() {
+  addingAccount = true
+  visit()
+  showShell('welcome')
+}
+
+async function signOutCurrent() {
+  const active = accounts?.active()
+  await signOut()
+  if (active) accounts.remove(active.id)
+  const next = accounts?.active()
+  if (next) return restoreSharedAccount(true)
+  store.save({ configured: false })
+  showShell('welcome')
+}
+
+async function signOutEveryAccount() {
+  await signOut()
+  accounts?.clear()
+  store.save({ configured: false })
+  showShell('welcome')
 }
 
 function handle(channel, callback) {
@@ -404,6 +654,7 @@ function observeSession() {
     if (statusCode >= 200 && statusCode < 300 && /^\/api\/auth\/(login|register|setup|sso\/callback)$/.test(path)) {
       switcher.clear()
       refreshApps()
+      persistAccount().catch(() => {})
       pullProfileTheme().catch(() => {})
     } else if (path === '/api/entitlements/sync') refreshApps()
     else {
@@ -419,6 +670,12 @@ function bind() {
   handle('header:launch', data => switcher.launch(data?.id, data?.browser))
   handle('header:retry', () => switcher.refresh(ssoWorkspace()))
   handle('header:renew', () => switcher.renew())
+  handle('header:switch-account', id => switchAccount(id))
+  handle('header:add-account', addAccount)
+  handle('header:sign-out', () => signOutCurrent())
+  handle('header:sign-out-all', () => signOutEveryAccount())
+  handle('header:link-qr', () => startLinkQr())
+  handle('header:link-qr-cancel', () => { stopQr() })
   handle('pulse:revision', revision => {
     if (Number.isSafeInteger(revision) && revision >= 0) return refreshApps(revision)
   })
@@ -435,11 +692,18 @@ function bind() {
   })
   handle('desktop:connect', payload => {
     if (switcher.state().suspended) return state()
-    const { workspace, vibe } = payload || {}
-    if (!workspaceOrigin(workspace) || !origin(vibe)) return { error: 'invalid' }
-    store.save({ vibe: origin(vibe) })
-    return connect(workspaceOrigin(workspace))
+    const { workspace, vibe, core } = payload || {}
+    const base = normalizeBlastoUrl(workspace)
+    if (!base) return { error: 'invalid' }
+    store.remember(workspace)
+    const vibeOrigin = vibe ? (normalizeBlastoUrl(vibe) || loginOrigin(vibe) || workspaceOrigin(vibe)) : ''
+    if (vibe && !vibeOrigin) return { error: 'invalid' }
+    if (vibeOrigin) store.save({ vibe: vibeOrigin })
+    return connect(base, false, core !== false)
   })
+  handle('desktop:qr-start', workspace => startApproveQr(workspace))
+  handle('desktop:qr-cancel', () => { stopQr() })
+  handle('desktop:password', payload => passwordLogin(payload))
   handle('desktop:reset', () => {
     if (!safe) return
     sso.forget()
@@ -498,6 +762,8 @@ else {
   electron.autoUpdater?.on('before-quit-for-update', prepareQuit)
   app.whenReady().then(() => {
     store = createStore(path.join(app.getPath('userData'), 'settings.json'))
+    accounts = createAccountStore()
+    accounts.watch(() => restoreSharedAccount().catch(() => {}))
     nativeTheme.themeSource = config().theme
     safe = store.start()
     isolated = session.fromPartition(partition)
@@ -506,10 +772,15 @@ else {
     sso = ssoManager({
       workspace: ssoWorkspace, settings: config, locale, open, request: createRequest(electron.net), changed: refresh,
       vault: createVault(path.join(app.getPath('userData'), 'core-session'), electron.safeStorage),
-      accountChanged: () => switcher.clear(),
+      accountChanged: () => {
+        switcher.clear()
+        persistAccount().catch(() => {})
+      },
       done(ok) {
-        if (ok) visit('/')
-        else ssoMessage('ssoFailed')
+        if (ok) {
+          persistAccount().catch(() => {})
+          visit('/')
+        } else ssoMessage('ssoFailed')
       }
     })
     syncHeaders(isolated, () => config().workspace, () => lastLanguage || locale().language, sso.token)
@@ -529,7 +800,11 @@ else {
       showShell('checking')
       bindOrigin(pendingOrigin)
       pendingOrigin = undefined
-    } else if (safe || !config().configured) showShell(safe ? 'safe' : 'welcome')
+    } else if (safe) showShell('safe')
+    else if (accounts.active()) {
+      showShell('checking')
+      restoreSharedAccount(true).catch(() => showShell('welcome'))
+    } else if (!config().configured) showShell('welcome')
     else {
       showShell('checking')
       connect(config().workspace, true)

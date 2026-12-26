@@ -2,7 +2,7 @@
 
 Blasto Inc’s Electron client for [Blasto Pulse](https://github.com/blastoinc/pulse) on macOS, Windows, and Linux.
 
-Blasto team members can install a package from the private [GitHub Releases](https://github.com/blastoinc/pulse-desktop/releases). Customers need the [public download location](docs/CODE_SIGNING.md#distribute-the-signed-installers), which is not set up yet. On first launch, confirm `https://pulse.blasto.dev` or enter a trusted HTTPS origin. Pulse probes capabilities, health, and your session. A signed-out user can proceed to login. If the server is unavailable, check the address and select Retry.
+Blasto team members can install a package from the private [GitHub Releases](https://github.com/blastoinc/pulse-desktop/releases). Customers need the [public download location](docs/CODE_SIGNING.md#distribute-the-signed-installers), which is not set up yet. On first launch, enter the Blasto URL of your self-hosted Pulse workspace and choose **Sign in with Blasto Core**. That flow opens the discovered Core URL in the system browser so password managers can match the customer host. **Sign in with QR code** shows a `blasto://qr-login?v=1` code for a signed-in mobile app to approve. More options includes username and password fields for password managers, plus **Open workspace**. Bare hostnames become HTTPS. Explicit `http://localhost` and `http://127.0.0.1` addresses are allowed. Pulse remembers the last entered URL. If a shared Blasto account is already saved on this device, Pulse restores it without asking for the URL again. If the server is unavailable, check the address and select Retry. After sign-in, the account menu can link a mobile device with a QR code.
 
 ## Desktop controls
 
@@ -23,7 +23,7 @@ The workspace can call these asynchronous methods on `window.blastoDesktop`. Onl
 | `notifyPulseScore({id,title,score})` | Shows a native alert. Scores from 80 indicate high potential, 60–79 are promising, and lower scores go on the watchlist. Clicking opens the opportunity. |
 | `openInVibe({id,title})` | Call from an Open in Blasto Vibe button. Sends the ID and title to the Vibe protocol handler and retries at the configured HTTPS origin under /ideas if the OS rejects the launch. |
 
-IDs accept up to 128 ASCII letters, digits, underscores or hyphens. The Vibe origin defaults to `https://vibe.blasto.dev`. The desktop client relies on the workspace to initiate bridge calls. An OS that silently accepts an unhandled link may prevent detection of a failed launch.
+IDs accept up to 128 ASCII letters, digits, underscores or hyphens. Set the Blasto Vibe URL under More options when you need native handoff. The desktop client relies on the workspace to initiate bridge calls. An OS that silently accepts an unhandled link may prevent detection of a failed launch.
 
 ## Development
 

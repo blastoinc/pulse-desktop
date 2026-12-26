@@ -102,6 +102,22 @@ test('PNG dimensions and signature', () => {
   }
 })
 
+test('packaged Pulse icons stay wired without changing signing', () => {
+  const config = yaml.parse(fs.readFileSync('electron-builder.yml', 'utf8'))
+  const signed = fs.readFileSync('electron-builder.signed.js', 'utf8')
+  for (const platform of ['mac', 'win', 'linux']) assert.equal(config[platform].icon, 'build/icon.png')
+  assert.equal(config.mac.hardenedRuntime, true)
+  assert.equal(config.mac.entitlements, 'build/entitlements.mac.plist')
+  assert.match(signed, /electron-builder\.yml/)
+  const pulse = fs.readFileSync('assets/icon.svg', 'utf8')
+  const vibe = fs.readFileSync('assets/repo-icons/vibe.svg', 'utf8')
+  assert.match(pulse, /#ad4828/)
+  assert.match(pulse, /M70 270H158L222 110L290 400L352 270H442/)
+  assert.notEqual(pulse, vibe)
+  assert.ok(fs.statSync('assets/tray-icon.png').size > 0)
+  assert.ok(fs.statSync('assets/icon-256.png').size > 0)
+})
+
 test('repository branding', () => {
   const forbidden = new RegExp([['blasto','333'],['fore','man']].map(parts => parts.join('')).join('|'), 'i')
   function scan(dir) {

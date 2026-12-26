@@ -62,7 +62,7 @@ Appearance uses `theme_preference`: `system` (default, follows the OS), `light` 
 
 ## Shared Blasto Core sign-in
 
-A workspace uses Blasto Core when `/api/auth/me` or `/api/auth/session` returns `sso_enabled: true` with `sso_login_url: "/api/auth/sso/login"`. Desktop reads the Core origin from the redirect of that URL and checks it against `/.well-known/openid-configuration`.
+A workspace uses Blasto Core when `/api/auth/me` or `/api/auth/session` returns `sso_enabled: true` with `sso_login_url: "/api/auth/sso/login"`. Desktop reads the Core origin from the redirect of that URL and checks it against `/.well-known/openid-configuration`. The signed-out shell asks only for the self-hosted Blasto URL and starts Core sign-in in the system browser. **Sign in with QR code** creates an approve challenge at `POST /api/auth/qr/create` and polls `GET /api/auth/qr/status`. Saved accounts live in the shared Blasto account store so the other Blasto desktop apps can restore the same login. The signed-in account menu can link a mobile device with a link-mode QR code.
 
 - **Sign in with Blasto Core** in the File menu, the workspace's own sign-in link and `startOAuthFlow('core')` open Core in the system browser with Authorization Code and PKCE S256. Other Blasto apps share the Core session in that browser. `onAuthCallback` is not called. Desktop reloads the workspace when sign-in finishes.
 - Core returns to `http://127.0.0.1:<port>/auth/callback`. `startOAuthFlow('core-protocol')` uses `blasto-pulse://auth/callback` instead.

@@ -199,17 +199,20 @@ test('header has a static collapsed state, searchable modal, wrapping selection 
   }
   const pulseHeader = {
     onState(fn) { state = fn }, onJump(fn) { jump = fn }, expand() {},
-    restore() { restored = true }, async launch(id) { launched = id; return true }
+    restore() { restored = true }, async launch(id) { launched = id; return true },
+    switchAccount() {}, addAccount() {}, signOutAccount() {}, signOutAll() {},
+    startLinkQr() {}, cancelLinkQr() {}
   }
   vm.runInNewContext(fs.readFileSync('src/renderer/header.js', 'utf8'), { document, window: { pulseHeader } })
-  const render = rows => state({ apps: rows, strings: messages.en, language: 'en', theme: { theme_preference: 'dark', source: 'dark' } })
+  const accounts = [{ id: 'https://pulse.team.example|chris@example.org', baseUrl: 'https://pulse.team.example', email: 'chris@example.org', displayName: 'Chris' }]
+  const render = rows => state({ apps: rows, strings: messages.en, language: 'en', theme: { theme_preference: 'dark', source: 'dark' }, accounts, activeAccountId: accounts[0].id })
   const key = key => keydown({ key, preventDefault() {} })
   for (const rows of [[], [row('pulse')]]) {
     render(rows)
     assert.equal(document.documentElement['data-theme'], 'dark')
     assert.equal(header.children[0].tag, 'div')
     assert.equal(header.children[0].onclick, undefined)
-    assert.equal(keydown, undefined)
+    assert.equal(header.children[1].class, 'account-trigger')
     jump()
     assert.equal(body.children.length, 0)
   }
@@ -242,8 +245,11 @@ test('header has a static collapsed state, searchable modal, wrapping selection 
   key('Enter')
   assert.ok(restored)
   assert.equal(launched, 'vibe')
+  const open = body.children.length
   render([])
-  assert.equal(keydown, undefined)
+  jump()
+  assert.equal(header.children[0].onclick, undefined)
+  assert.equal(body.children.length, open)
 })
 
 test('local header CSP, dimensions, branded assets, compiled packaging and locale parity', () => {

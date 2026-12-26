@@ -16,6 +16,29 @@ function origin(value) {
   if (url?.protocol === 'https:' && url.href === url.origin + '/') return url.origin
 }
 
+/** HTTPS origins, plus explicit HTTP localhost and 127.0.0.1 for self-hosted login. */
+function loginOrigin(value) {
+  const https = origin(value)
+  if (https) return https
+  const url = parse(value)
+  if (url?.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname) &&
+      url.href === url.origin + '/' && url.port !== '0') return url.origin
+}
+
+/** Bare hostnames become HTTPS. Explicit schemes are kept and then validated. */
+function normalizeBlastoUrl(value) {
+  if (typeof value !== 'string') return
+  let text = value.trim()
+  if (!text || text.length > 2048) return
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text)) text = 'https://' + text.replace(/^\/\//, '')
+  try {
+    const url = new URL(text)
+    if (url.username || url.password || url.search || url.hash) return
+    if (url.pathname && url.pathname !== '/') return
+    return loginOrigin(url.origin)
+  } catch {}
+}
+
 function switchOrigin(value, local = process.env.BLASTO_LOCAL_MODE === 'true') {
   if (typeof value !== 'string' || value.length > 2048 ||
       !/^(?:https:\/\/(?:[a-zA-Z0-9.-]+|\[[\da-fA-F:.]+\])|http:\/\/(?:localhost|127\.0\.0\.1))(?::\d+)?\/?$/.test(value)) return
@@ -29,7 +52,7 @@ function switchOrigin(value, local = process.env.BLASTO_LOCAL_MODE === 'true') {
 }
 
 function workspaceOrigin(value) {
-  return origin(value) || switchOrigin(value)
+  return loginOrigin(value) || switchOrigin(value)
 }
 
 function external(value) {
@@ -86,4 +109,7 @@ function workspaceResource(value, workspace) {
   return ['ws:', 'wss:'].includes(url.protocol) && url.host === new URL(workspace).host
 }
 
-module.exports = { switchOrigin, workspaceOrigin, workspaceResource, preferences, parse, origin, external, within, trusted, coreRoute, guard }
+module.exports = {
+  switchOrigin, workspaceOrigin, workspaceResource, preferences, parse, origin, loginOrigin,
+  normalizeBlastoUrl, external, within, trusted, coreRoute, guard
+}
