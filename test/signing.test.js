@@ -4,8 +4,10 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { execFileSync, spawnSync } = require('node:child_process')
+const { createHash } = require('node:crypto')
+const { gunzipSync } = require('node:zlib')
 const yaml = require('yaml')
-const { check, credentials, pinUpdatePublisher, signLinux, writeChecksums } = require('../scripts/signing')
+const { check, credentials, pinUpdatePublisher, rebuildBlockmap, refreshMacMetadata, signLinux, writeChecksums } = require('../scripts/signing')
 const signed = require('../electron-builder.signed')
 
 const id = '00000000-0000-0000-0000-000000000000'
@@ -54,6 +56,62 @@ test('signed packaging refuses unsigned output', () => {
   const { signtoolOptions } = signed(null, { ...valid.win32, AZURE_SIGNER_NAME: 'Blasto Inc' }, 'win32').win
   assert.equal(typeof signtoolOptions.sign, 'function')
   assert.equal(signtoolOptions.publisherName, 'Blasto Inc')
+})
+
+test('macOS disk image blockmaps rebuild after the signed file changes', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blasto-blockmap-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'Blasto-Pulse-Desktop-1.0.0-mac-arm64.dmg')
+  fs.writeFileSync(file, 'unsigned-disk-image')
+  await rebuildBlockmap(file)
+  assert.equal(fs.existsSync(`${file}.blockmap`), false)
+
+  fs.writeFileSync(`${file}.blockmap`, 'stale-blockmap')
+  await rebuildBlockmap(file)
+  const first = fs.readFileSync(`${file}.blockmap`)
+  assert.notEqual(first.toString(), 'stale-blockmap')
+  assert.equal(first[0], 0x1f)
+  assert.equal(first[1], 0x8b)
+  const decoded = JSON.parse(gunzipSync(first).toString())
+  assert.equal(decoded.version, '2')
+  assert.equal(decoded.files[0].sizes.reduce((sum, size) => sum + size, 0), fs.statSync(file).size)
+
+  fs.writeFileSync(file, 'stapled-disk-image-bytes')
+  await rebuildBlockmap(file)
+  const second = fs.readFileSync(`${file}.blockmap`)
+  assert.notDeepEqual(first, second)
+  const rebuilt = JSON.parse(gunzipSync(second).toString())
+  assert.equal(rebuilt.files[0].sizes.reduce((sum, size) => sum + size, 0), fs.statSync(file).size)
+})
+
+test('macOS update metadata hashes follow the stapled packages', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blasto-mac-feed-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const zip = 'Blasto-Pulse-Desktop-1.0.0-mac-arm64.zip'
+  const dmg = 'Blasto-Pulse-Desktop-1.0.0-mac-arm64.dmg'
+  fs.writeFileSync(path.join(dir, zip), 'zip-bytes')
+  fs.writeFileSync(path.join(dir, dmg), 'dmg-bytes')
+  fs.writeFileSync(path.join(dir, 'latest-mac.yml'), [
+    'version: 1.0.0',
+    'files:',
+    `  - url: ${zip}`,
+    '    sha512: stale',
+    '    size: 1',
+    `  - url: ${dmg}`,
+    '    sha512: stale',
+    '    size: 1',
+    `path: ${zip}`,
+    'sha512: stale',
+    ''
+  ].join('\n'))
+  refreshMacMetadata(dir)
+  const feed = yaml.parse(fs.readFileSync(path.join(dir, 'latest-mac.yml'), 'utf8'))
+  const digest = name => createHash('sha512').update(fs.readFileSync(path.join(dir, name))).digest('base64')
+  assert.equal(feed.files[0].sha512, digest(zip))
+  assert.equal(feed.files[0].size, fs.statSync(path.join(dir, zip)).size)
+  assert.equal(feed.files[1].sha512, digest(dmg))
+  assert.equal(feed.files[1].size, fs.statSync(path.join(dir, dmg)).size)
+  assert.equal(feed.sha512, digest(zip))
 })
 
 test('Windows update metadata pins the signed publisher', t => {
@@ -119,6 +177,8 @@ test('the release workflow signs every non-PR build and supplies every credentia
   assert.match(signing, /notarytool/)
   assert.match(signing, /BLASTO_MAC_KEYCHAIN/)
   assert.match(signing, /refresh-mac/)
+  assert.match(signing, /buildBlockMap/)
+  assert.match(signing, /executeAppBuilder/)
   assert.match(require('../package.json').scripts['build:signed'], /signing\.js refresh-mac dist/)
   assert.match(docs, /MACOS_CERTIFICATE_P12/)
   assert.match(docs, /APPLE_TEAM_ID/)
