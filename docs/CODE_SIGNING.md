@@ -116,37 +116,40 @@ The Azure action signs the app and helper `.exe` files first. The build then sig
 
 ## Distribute the signed installers
 
-**There is no public download location yet.** This repository is private, so customers cannot open its GitHub Releases. Keep those releases as the internal record of what was built and approved. Do not link customers to them.
+This repository is private, so customers cannot open its GitHub Releases. Keep those releases as the internal record of what was built, signed and approved. Never put a GitHub token in a public link or in the app.
 
-The recommended public location is a Cloudflare R2 bucket served at `https://downloads.blasto.dev`, linked from the [Pulse page](https://blasto.dev/pulse/) on blasto.dev. The files are public there while the source stays private.
+Customers download from a public Cloudflare R2 bucket. [blasto.dev/download](https://blasto.dev/download/) links to it.
 
-### Set it up once
-
-1. In Cloudflare, create an R2 bucket for downloads. Under **Settings → Custom Domains**, connect `downloads.blasto.dev`. Leave the `r2.dev` address disabled.
-2. Point the updater at the public location. It currently reads this private repository, so **customer apps cannot update themselves**. In `electron-builder.yml`, replace the `publish` block with the one below. Update `autoUpdate` in `spec/service.blastospec` and the matching contract test in the same change. Do this before the first public release, because installed apps keep the address they shipped with.
-
-```yaml
-publish:
-  provider: generic
-  url: https://downloads.blasto.dev/pulse-desktop
-```
-
-3. Add download links to the English and Spanish Pulse pages in blastoinc/website. Publish `blasto-release-key.asc` and the fingerprint there as well.
-
-### Publish each version
-
-1. Follow the [release guide](DESKTOP_RELEASE.md) to build signed packages and approve the draft. Use only artifacts whose names end in `-signed`, plus `pulse-checksums-signed`.
-2. Upload the approved files to `pulse-desktop/` in the bucket: installers, ZIPs, `.blockmap` files, `.asc` files, `SHA256SUMS`, `SHA256SUMS.asc` and `blasto-release-key.asc`. Keep the filenames and never replace a published version.
-3. Upload `latest.yml`, `latest-mac.yml` and `latest-linux.yml` last, with `Cache-Control: no-cache`. These files start the update for installed apps.
-4. Download each installer from the public address on a clean computer and check that it opens without an unknown-publisher warning. A new Windows publisher can still see a SmartScreen prompt until it builds reputation.
-5. Update the links on blasto.dev, then publish the GitHub draft as the internal record.
-
-| Download | File |
+| Part | Value |
 | --- | --- |
-| Mac, Apple silicon | `Blasto-Pulse-Desktop-VERSION-mac-arm64.dmg` |
-| Mac, Intel | `Blasto-Pulse-Desktop-VERSION-mac-x64.dmg` |
-| Windows | `Blasto-Pulse-Desktop-VERSION-win-x64.exe` |
-| Linux AppImage | `Blasto-Pulse-Desktop-VERSION-linux-x86_64.AppImage` |
-| Debian and Ubuntu | `Blasto-Pulse-Desktop-VERSION-linux-amd64.deb` |
-| Checksums | `SHA256SUMS` and `SHA256SUMS.asc` |
-| Linux public key | `blasto-release-key.asc` |
+| Bucket | `blasto-downloads`, used only for public files |
+| Address | `https://downloads.blasto.dev`, connected as the bucket's custom domain |
+| Current version | `/pulse-desktop/latest/` with `Blasto-Pulse-Desktop-mac-arm64.dmg`, `Blasto-Pulse-Desktop-mac-x64.dmg`, `Blasto-Pulse-Desktop-windows-x64.exe`, `Blasto-Pulse-Desktop-linux-x64.AppImage`, `Blasto-Pulse-Desktop-linux-x64.deb` |
+| Every version | `/pulse-desktop/v1.0.0/Blasto-Pulse-Desktop-1.0.0-mac-arm64.dmg` and so on, with `SHA256SUMS` and the signatures |
+| Updates | `/pulse-desktop/latest.yml`, `latest-mac.yml` and `latest-linux.yml`. Installed apps read them. |
+
+The names under `latest/` stay the same for every version, so a new version needs no website change. Never rename them.
+
+### Set up once
+
+Create an R2 account token with **Object Read & Write** for the `blasto-downloads` bucket only. Store its two values in this repository as the secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. The Linux signing secrets must be set too.
+
+### Create the draft
+
+1. Run **Actions > Release** on `main`. Every platform must finish signed.
+2. Run **Actions > Draft release** on `main` with the number at the end of that run's address. It checks the Linux signatures, writes and signs `SHA256SUMS` for every file, and saves a draft release. It refuses unsigned runs and versions that already have a release.
+3. Install and test the packages from the draft, then publish the draft in GitHub. This is the approval.
+
+### Publish a version
+
+Run **Actions > Publish download** on `main` and enter the version, such as `1.0.0`. The workflow:
+
+1. Downloads the files of the published release. It refuses a draft.
+2. Checks the signature of `SHA256SUMS` against `LINUX_GPG_FINGERPRINT` and every file against `SHA256SUMS`.
+3. Uploads the version to its own folder. A published version is never replaced with other files.
+4. Points the names under `latest/` to this version.
+5. Uploads `latest*.yml` last. This is the step that offers the update to installed apps. Then it checks that the public address serves the files.
+
+To go back, run the workflow again with the earlier version. Installed apps never downgrade, so correct a faulty release with a higher version. To withdraw a version, go back first, then delete its folder and purge it from the Cloudflare cache.
+
+Installed apps keep the update address they were built with. Never change `publish.url` in `electron-builder.yml`.

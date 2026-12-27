@@ -22,10 +22,8 @@ protocols:
   - name: Blasto Pulse
     schemes: [blasto-pulse]
 publish:
-  provider: github
-  owner: "blastoinc"
-  repo: "pulse-desktop"
-  releaseType: draft
+  provider: generic
+  url: https://downloads.blasto.dev/pulse-desktop
 mac:
   icon: build/icon.png
   hardenedRuntime: true
