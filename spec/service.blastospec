@@ -129,9 +129,9 @@
     "stress-test/<id>": "/stress-test/<id>",
     "settings": "/settings"
   },
-  "autoUpdate": {"provider":"github","owner":"blastoinc","repo":"pulse-desktop","prerelease":false,"downgrade":false,"confirmRestart":true},
+  "autoUpdate": {"provider":"generic","url":"https://downloads.blasto.dev/pulse-desktop","prerelease":false,"downgrade":false,"confirmRestart":true},
   "safeMode": {"startupWindowMs":30000,"crashThreshold":3,"autoConnect":false,"autoUpdate":false,"resetPreferences":true},
-  "distribution": {"contents":"compiled-only","entry":"dist-app/main.js","bundle":"scripts/bundle-app.js","verify":"scripts/verify-compiled.js"},
+  "distribution": {"downloads": {"address": "https://downloads.blasto.dev/pulse-desktop/", "source": "published GitHub Release, signature and checksums verified", "versions": "v<version>/ is immutable", "latest": ["latest/Blasto-Pulse-Desktop-mac-arm64.dmg", "latest/Blasto-Pulse-Desktop-mac-x64.dmg", "latest/Blasto-Pulse-Desktop-windows-x64.exe", "latest/Blasto-Pulse-Desktop-linux-x64.AppImage", "latest/Blasto-Pulse-Desktop-linux-x64.deb"], "rule": "blasto.dev links to the names under latest/. Never rename them."},"contents":"compiled-only","entry":"dist-app/main.js","bundle":"scripts/bundle-app.js","verify":"scripts/verify-compiled.js"},
   "settingsVersion": 2,
   "i18n": "i18n.blastospec"
 }

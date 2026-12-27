@@ -2,7 +2,7 @@
 
 1. Review CI for the intended commit. Match the package version to the proposed v-prefixed tag. Keep signing material and tokens in GitHub Actions secrets and variables.
 2. Run Release manually on `main` to produce signed review artifacts. The run fails if any signing credential is missing. Each native runner installs dependencies, checks syntax, runs Node tests and packages with `--publish never`. Manual runs always end at artifact upload.
-3. After review, a maintainer can push the matching version tag. Tag builds always sign and fail closed when credentials or signatures are missing. All three packaging jobs and the checksum job must succeed. Only a tag push with a contents-write RELEASE_TOKEN creates a GitHub draft. Without that secret the outputs remain workflow artifacts.
+3. For anything customers will download, use the [Draft release workflow](CODE_SIGNING.md#create-the-draft) on that run. For an internal tag build, a maintainer can push the matching version tag. Tag builds always sign and fail closed when credentials or signatures are missing. All three packaging jobs and the checksum job must succeed. Only a tag push with a contents-write RELEASE_TOKEN creates a GitHub draft. Without that secret the outputs remain workflow artifacts.
 4. Inspect the draft before publishing manually. Verify signatures, notarization, version and architecture, blockmaps, `SHA256SUMS`, `SHA256SUMS.asc`, `blasto-release-key.asc` and latest.yml, latest-mac.yml and latest-linux.yml against the installers. Keep filenames unchanged. Withhold publication if signatures or update metadata are missing. Publish as a stable release only after approval. The GitHub release is an internal record. Customers download from the [public location](CODE_SIGNING.md#distribute-the-signed-installers).
 
 ## Signing and distribution
@@ -17,6 +17,6 @@ Unsigned pull request builds are for review only. Restrict secret access and tag
 
 ## Updates and recovery
 
-Packaged clients use electron-updater with the blastoinc/pulse-desktop GitHub provider. That repository is private, so customer updates need the [public update address](CODE_SIGNING.md#set-it-up-once) first. Startup checks skip recovery mode and Linux installations outside AppImage. The app excludes prereleases and downgrades and prompts before restarting. To correct a published release, issue a higher patch version.
+Packaged clients use electron-updater and read `https://downloads.blasto.dev/pulse-desktop`. [Publish download](CODE_SIGNING.md#publish-a-version) offers a new version there. Startup checks skip recovery mode and Linux installations outside AppImage. The app excludes prereleases and downgrades and prompts before restarting. To correct a published release, issue a higher patch version.
 
 The desktop writes a startup marker and clears it after 30 seconds or on clean shutdown. Three consecutive unclean restarts within 30 seconds of each preceding launch suppress automatic connection. A renderer crash also opens recovery. Reset restores desktop defaults and keeps shared accounts closed in Pulse until the person chooses one or signs in. Malformed settings are preserved with a timestamped corrupt suffix.

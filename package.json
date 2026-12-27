@@ -15,8 +15,7 @@
     "test":"node --test test/*.test.js",
     "bundle":"node scripts/bundle-app.js",
     "build":"npm run bundle && electron-builder --publish never",
-    "build:signed":"npm run bundle && electron-builder --config electron-builder.signed.js --publish never && node scripts/signing.js refresh-mac dist",
-    "release":"npm run bundle && electron-builder --publish always"
+    "build:signed":"npm run bundle && electron-builder --config electron-builder.signed.js --publish never && node scripts/signing.js refresh-mac dist"
   },
   "dependencies":{"electron-updater":"^6.6.2"},
   "devDependencies":{"electron":"^42.0.0","electron-builder":"^26.0.12","yaml":"^2.7.0"}
