@@ -136,17 +136,23 @@ async function exchange(request, grant, fields) {
 // signedIn, renewed, restored, ended (Core or the person ended it) or left (this app moved on without ending it).
 // newer returns tokens that another Blasto app saved for this session after the current ones, undefined while there are
 // none, or null once the account is no longer saved. patience is how long a refused renewal waits for them.
+// keep saves tokens that Core renewed for a session after the person switched away from it.
 function ssoManager({
   workspace, settings, locale, request, open, vault, changed, done,
-  accountChanged = () => {}, sessionChanged = () => {}, newer = () => null, patience = 4000
+  accountChanged = () => {}, sessionChanged = () => {}, newer = () => null, keep = () => {}, patience = 4000
 }) {
-  let found, flow, refreshing
+  let found, flow
   let session = vault.read()
   if (!validSession(session)) session = null
 
   const known = () => found && found.workspace === workspace() ? found : null
   // A workspace that stopped using Core must see its own sign-in, not a Core token.
   const current = () => session && session.workspace === workspace() && known()?.core !== null ? session : null
+
+  // Core accepts each refresh token once, so its renewal is shared even when the person leaves the account and returns.
+  const renewals = new Map()
+  const grantOf = value => value.refresh || value
+  const isOpen = value => !!session && grantOf(session) === grantOf(value)
 
   function save(next, reason) {
     const previous = session
@@ -246,6 +252,8 @@ function ssoManager({
     const tokens = newer(active)
     if (!tokens) return
     session = { ...active, ...tokens }
+    // A renewal that is already running continues with these tokens, so callers must keep sharing it.
+    if (renewals.has(grantOf(active))) renewals.set(grantOf(session), renewals.get(grantOf(active)))
     vault.save(session)
     return session
   }
@@ -255,7 +263,7 @@ function ssoManager({
    * tokens, so wait for them before treating the session as ended.
    */
   async function awaitNewer(active) {
-    for (let left = patience; session === active; left -= 200) {
+    for (let left = patience; isOpen(active); left -= 200) {
       const renewed = takeNewer(active)
       if (renewed) return renewed
       if (left <= 0 || newer(active) === null) return
@@ -271,15 +279,19 @@ function ssoManager({
       if (!active.refresh) throw Object.assign(new Error('No refresh token'), { refused: true })
       next = await exchange(request, active, { grant_type: 'refresh_token', refresh_token: active.refresh })
     } catch (error) {
-      if (session !== active) return null
+      if (!isOpen(active)) return null
       const renewed = error.refused && await awaitNewer(active)
-      if (!renewed && session !== active) return null
+      if (!renewed && !isOpen(active)) return null
       if (renewed) return Date.now() < renewed.expires ? renewed.access : refresh(renewed)
       // Core ended the session, for example because the person signed out in another Blasto app.
       if (error.refused) save(null, 'ended')
       return !error.refused && Date.now() < active.expires ? active.access : null
     }
-    if (session !== active) return null
+    if (!isOpen(active)) {
+      // Core has already replaced the old tokens, so the account that was open keeps the new ones.
+      keep(next, active.refresh)
+      return null
+    }
     save(next, 'renewed')
     return next.access
   }
@@ -289,8 +301,15 @@ function ssoManager({
     if (!active) return null
     if (Date.now() < active.expires - 30000) return active.access
     // Core accepts each refresh token once, so requests share one renewal.
-    refreshing ??= refresh(active).finally(() => { refreshing = null })
-    return refreshing
+    const key = grantOf(active)
+    if (!renewals.has(key)) {
+      const renewal = {}
+      renewals.set(key, renewal)
+      renewal.promise = refresh(active).finally(() => {
+        for (const [name, running] of renewals) if (running === renewal) renewals.delete(name)
+      })
+    }
+    return renewals.get(key).promise
   }
 
   /** Ends a Core session with one of its own tokens. False means that Core did not confirm it. */

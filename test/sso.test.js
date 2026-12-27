@@ -560,3 +560,56 @@ test('Core settings are optional, validated and scoped to one workspace', t => {
   assert.equal(store.get().coreOrigin, null)
   assert.equal(store.get().ssoClientId, clientId)
 })
+
+test('a renewal that finishes after an account switch keeps its tokens and does not block the new account', async () => {
+  let release
+  const held = new Promise(resolve => { release = resolve })
+  const core = servers({ [issuer + '/token']: async (_, { refresh_token: spent }) => {
+    if (spent === 'old-refresh') await held
+    return { status: 200, data: {
+      access_token: spent + '-access', refresh_token: spent + '-next', token_type: 'Bearer', expires_in: 300,
+      id_token: idToken({ iss: issuer, aud: clientId, azp: clientId, sub: spent === 'old-refresh' ? 'owner' : 'other', exp: Date.now() / 1000 + 300 })
+    } }
+  } })
+  const kept = []
+  const { sso } = manager(core, {
+    session: saved({ expires: 0 }), hooks: { keep: (next, spent) => kept.push([spent, next.sub, next.access, next.refresh]) }
+  })
+  const first = sso.token()
+  assert.equal(await sso.accept({ workspace: origin, sub: 'other', access: 'qr', refresh: 'other-refresh', expires: 1 }), true)
+  assert.equal(await sso.token(), 'other-refresh-access')
+  assert.deepEqual(kept, [])
+  release()
+  assert.equal(await first, null)
+  assert.deepEqual(kept, [['old-refresh', 'owner', 'old-refresh-access', 'old-refresh-next']])
+  assert.equal(sso.snapshot().sub, 'other')
+})
+
+test('returning to an account whose renewal is still running does not spend its token twice', async () => {
+  let release
+  const held = new Promise(resolve => { release = resolve })
+  const spent = []
+  const core = servers({ [issuer + '/token']: async (_, { refresh_token: value }) => {
+    spent.push(value)
+    if (value === 'old-refresh') await held
+    return { status: 200, data: {
+      access_token: value + '-access', refresh_token: value + '-next', token_type: 'Bearer', expires_in: 300,
+      id_token: idToken({ iss: issuer, aud: clientId, azp: clientId, sub: value === 'old-refresh' ? 'owner' : 'other', exp: Date.now() / 1000 + 300 })
+    } }
+  } })
+  const kept = []
+  const { sso } = manager(core, { session: saved({ expires: 0 }), hooks: { keep: (...args) => kept.push(args) } })
+  const first = sso.token()
+  assert.equal(await sso.accept({ workspace: origin, sub: 'other', access: 'qr', refresh: 'other-refresh', expires: 1 }), true)
+  assert.equal(await sso.token(), 'other-refresh-access')
+  // Opening an account waits for its renewal, so Core may answer only once the account is open again.
+  const opened = sso.accept({ workspace: origin, sub: 'owner', access: 'qr', refresh: 'old-refresh', expires: 1 })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(sso.snapshot().sub, 'owner')
+  const second = sso.token()
+  release()
+  assert.deepEqual(await Promise.all([first, second, opened]), ['old-refresh-access', 'old-refresh-access', true])
+  assert.deepEqual(spent, ['old-refresh', 'other-refresh'])
+  assert.deepEqual(kept, [])
+  assert.equal(sso.snapshot().refresh, 'old-refresh-next')
+})
