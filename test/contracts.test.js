@@ -84,7 +84,7 @@ test('service and packaging agree', () => {
   assert.equal(service.pairsWith, 'blastoinc/pulse')
   assert.equal(config.appId, service.appId)
   assert.equal(config.productName, service.name)
-  assert.equal(config.publish.owner + '/' + config.publish.repo, service.repository)
+  assert.deepEqual(config.publish, { provider: 'generic', url: 'https://downloads.blasto.dev/pulse-desktop' })
   assert.equal(config.protocols[0].schemes[0] + '://', service.protocol)
   assert.equal(config.mac.hardenedRuntime, true)
   for (const [platform, expected] of Object.entries({mac:['dmg','zip'],win:['nsis'],linux:['AppImage','deb']})) {
