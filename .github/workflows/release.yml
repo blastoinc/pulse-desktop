@@ -1,14 +1,5 @@
 name: Release
 on:
-  push:
-    tags: ['v*']
-  pull_request:
-    paths:
-      - .github/workflows/release.yml
-      - build/**
-      - electron-builder*
-      - package.json
-      - scripts/**
   workflow_dispatch:
 permissions:
   contents: read
@@ -170,7 +161,7 @@ jobs:
             release/blasto-release-key.asc
   draft:
     needs: [package, checksums]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
