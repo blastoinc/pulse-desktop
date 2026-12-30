@@ -7,6 +7,7 @@
   "homepage":"https://pulse.blasto.dev",
   "repository":"github:blastoinc/pulse-desktop",
   "private":true,
+  "license":"MIT",
   "main":"src/main/index.js",
   "scripts":{
     "start":"electron .",
