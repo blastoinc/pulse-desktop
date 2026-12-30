@@ -13,3 +13,5 @@ Keep Help menu actions and deep links inside the active Blasto Pulse workspace. 
 Ship compiled output only. Packages contain the minified `dist-app/` bundle, `assets/`, `package.json` and `LICENSE` if present. Never ship raw source, source maps, tests, specs, scripts or `node_modules`. Build with `scripts/bundle-app.js` and keep the `scripts/verify-compiled.js` checks in CI and Release.
 
 Leave installs, tests, builds and Electron smoke tests to GitHub Actions. Local execution is limited to node --check on JavaScript files and node scripts/generate-icons.js. Keep release credentials out of source control.
+
+Blasto Pulse Desktop is free: add no license key, plan, limit or billing check, and call no host that Blasto runs. Downloads and updates come only from GitHub Releases, with the constant update ID in `src/main/updater.js`. Show every app that the workspace lists, except the retired Blasto Admin.

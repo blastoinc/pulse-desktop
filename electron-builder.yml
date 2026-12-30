@@ -21,9 +21,11 @@ files:
 protocols:
   - name: Blasto Pulse
     schemes: [blasto-pulse]
+# Installed apps keep the update address they were built with. Never rename the repository.
 publish:
-  provider: generic
-  url: https://downloads.blasto.dev/pulse-desktop
+  provider: github
+  owner: blastoinc
+  repo: pulse-desktop
 mac:
   icon: build/icon.png
   hardenedRuntime: true

@@ -73,7 +73,7 @@ const switcher = createSwitcher({
   open: url => shell.openExternal(url)
 })
 function refreshApps(reason) {
-  if (isWorkspace(workspaceContents) || switcher.state().suspended) return switcher.refresh(ssoWorkspace(), reason)
+  if (isWorkspace(workspaceContents)) return switcher.refresh(ssoWorkspace(), reason)
 }
 function bindOrigin(base) {
   if (!win) {
@@ -81,7 +81,7 @@ function bindOrigin(base) {
     return
   }
   visit()
-  if (safe || switcher.state().suspended) return
+  if (safe) return
   if (base === config().workspace && isWorkspace(workspaceContents)) return refreshApps('focus')
   pending = undefined
   connect(base, true)
@@ -170,7 +170,7 @@ function refresh() {
     find: () => send('pulse:find', findLabels()),
     history(offset) {
       const history = workspaceContents.navigationHistory
-      if (!safe && !switcher.state().suspended && status !== 'checking' && history.canGoToOffset(offset)) {
+      if (!safe && status !== 'checking' && history.canGoToOffset(offset)) {
         const target = history.getEntryAtIndex(history.getActiveIndex() + offset).url
         if (target === page || target.startsWith(config().workspace + '/')) history.goToOffset(offset)
       }
@@ -189,7 +189,6 @@ function refresh() {
 }
 
 function visit(route) {
-  if (switcher.state().suspended) route = undefined
   if (route) pending = route
   if (!win) return
   if (win.isMinimized()) win.restore()
@@ -303,7 +302,7 @@ function createWindow() {
       sso.find().catch(() => {})
       pullProfileTheme().catch(() => {})
     }
-    if (!switcher.state().suspended) contents.focus()
+    contents.focus()
   })
   contents.on('context-menu', (_, params) => {
     Menu.buildFromTemplate(contextMenu(locale().t, params, contents, electron.clipboard)).popup({ window: win })
@@ -340,7 +339,7 @@ async function connect(base, startup = false, core = false) {
   status = 'checking'
   refresh()
   const result = await probe(base)
-  if (token !== attempt || quitting || (switcher.state().suspended && base !== config().workspace)) return
+  if (token !== attempt || quitting) return
   checked = Date.now()
   if (!result.online) {
     status = 'offline'
@@ -777,15 +776,9 @@ function observeSession() {
   isolated.webRequest.onSendHeaders(({ url }) => {
     if (within(url, ssoWorkspace()) && new URL(url).pathname === '/api/auth/logout') sso.signOut()
   })
-  isolated.webRequest.onHeadersReceived(({ url, statusCode }, done) => {
-    // Revoke access before a slow response body or pending desktop probe can finish.
-    if (statusCode === 402 && within(url, ssoWorkspace())) switcher.suspend()
-    done({})
-  })
   isolated.webRequest.onCompleted(({ url, statusCode, responseHeaders, method, webContentsId }) => {
     if (!within(url, ssoWorkspace())) return
     const path = new URL(url).pathname
-    if (statusCode === 402) return
     if (path === '/api/auth/logout' || (statusCode === 401 && path.startsWith('/api/'))) return switcher.clear()
     if (['/api/entitlements', '/api/app-switcher'].includes(path)) return
     if (path === '/api/profile/theme' && method === 'PUT' && statusCode >= 200 && statusCode < 300) {
@@ -811,10 +804,8 @@ function observeSession() {
 
 function bind() {
   handle('header:expand', value => header.expand(value))
-  handle('header:restore', () => { if (!switcher.state().suspended) workspaceContents.focus() })
+  handle('header:restore', () => workspaceContents.focus())
   handle('header:launch', data => switcher.launch(data?.id, data?.browser))
-  handle('header:retry', () => switcher.refresh(ssoWorkspace()))
-  handle('header:renew', () => switcher.renew())
   handle('header:switch-account', id => switchAccount(id))
   handle('header:add-account', addAccount)
   handle('header:sign-out', () => signOutCurrent())
@@ -836,7 +827,6 @@ function bind() {
     return { ...state(), themeStatus: remote?.error ? 'error' : 'saved' }
   })
   handle('desktop:connect', payload => {
-    if (switcher.state().suspended) return state()
     const { workspace, vibe, core } = payload || {}
     const base = normalizeBlastoUrl(workspace)
     if (!base) return { error: 'invalid' }
@@ -866,7 +856,7 @@ function bind() {
     const base = config().workspace
     return notify(Notification, idea, locale().t, route => visit(base === config().workspace ? route : undefined), timestamp())
   })
-  handle('pulse:vibe', idea => !switcher.state().suspended && handoff(idea, config().vibe, open).catch(() => false))
+  handle('pulse:vibe', idea => handoff(idea, config().vibe, open).catch(() => false))
   handle('pulse:oauth', mode => {
     if (mode === 'core') return signIn('loopback')
     if (mode === 'core-protocol') return signIn('protocol')

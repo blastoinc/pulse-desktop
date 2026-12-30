@@ -9,7 +9,7 @@ const { verify } = require('../scripts/verify-compiled')
 const bundle = Object.fromEntries(['main.js', 'preload.js', 'renderer/shell.html', 'renderer/shell.js', 'renderer/shell.css',
   'renderer/tokens.css', 'header-preload.js', 'renderer/header.html', 'renderer/header.js', 'renderer/header.css']
   .map(name => [`dist-app/${name}`, 'x']))
-const icons = Object.fromEntries(['command-center', 'core', 'vibe', 'pulse', 'bots', 'admin']
+const icons = Object.fromEntries(['command-center', 'core', 'vibe', 'pulse', 'bots']
   .map(id => [`assets/repo-icons/${id}.svg`, '<svg/>']))
 const app = { ...bundle, ...icons, 'package.json': '{"main":"dist-app/main.js"}', 'assets/icon.svg': '<svg/>' }
 

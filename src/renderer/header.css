@@ -164,25 +164,6 @@ dialog:focus-within { outline: 2px solid var(--blasto-focus) }
   font-size: 12px;
   font-weight: 600;
 }
-main {
-  height: calc(100vh - 48px);
-  padding: 15vh 32px;
-  text-align: center;
-  background: var(--blasto-canvas-gradient);
-  color: var(--blasto-ink);
-}
-main h1 { font: 700 28px/1.25 var(--blasto-font-display); letter-spacing: -0.025em; margin: 0 0 12px }
-main p { color: var(--blasto-muted); margin: 0 0 20px }
-main button {
-  display: inline-flex;
-  padding: 10px 16px;
-  margin: 0 6px;
-  border-radius: var(--blasto-radius-md);
-  color: var(--blasto-on-accent);
-  background: var(--blasto-primary-fill);
-  font-weight: 650;
-}
-main button:hover { background: var(--blasto-primary-fill-hover) }
 @media (prefers-reduced-motion: no-preference) {
   section { animation: enter 120ms ease-out }
   dialog { animation: enter 140ms ease-out }

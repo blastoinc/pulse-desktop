@@ -10,10 +10,8 @@ function attachHeader({ WebContentsView }, win, workspace, page, preload, locale
   let expanded = false, previous, listening = false
   function layout() {
     const [width, height] = win.getContentSize()
-    const suspended = switcher.state().suspended
     workspace.setBounds({ x: 0, y: 48, width, height: Math.max(0, height - 48) })
-    workspace.setVisible(!suspended)
-    view.setBounds({ x: 0, y: 0, width, height: expanded || suspended ? height : 48 })
+    view.setBounds({ x: 0, y: 0, width, height: expanded ? height : 48 })
   }
   function update() {
     if (win.isDestroyed() || bar.isDestroyed()) return
@@ -35,7 +33,6 @@ function attachHeader({ WebContentsView }, win, workspace, page, preload, locale
       bar.send('header:state', {
         ...state, ...accountState, language, strings, mac: process.platform === 'darwin', theme: theme()
       })
-      if (state.suspended) bar.focus()
     }
   }
   function expand(value) {
