@@ -1,4 +1,8 @@
+// electron-updater makes up an ID for each installation and sends it with every request. Everyone sends this one instead.
+const ID = { 'x-user-staging-id': '00000000-0000-0000-0000-000000000000' }
+
 function updates(updater, dialog, translate, timestamp = () => undefined) {
+  updater.requestHeaders = ID
   updater.autoInstallOnAppQuit = false
   updater.allowDowngrade = false
   updater.allowPrerelease = false

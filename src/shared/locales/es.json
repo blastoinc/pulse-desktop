@@ -120,8 +120,5 @@
   "switcher_error": "No se pudieron cargar las aplicaciones. Inténtelo de nuevo.",
   "switcher_retry": "Reintentar",
   "switcher_opening_web": "Abriendo en el navegador...",
-  "switcher_close": "Cerrar selector de aplicaciones",
-  "billingTitle": "Licencia suspendida",
-  "billingBody": "Renueve la licencia de su espacio de trabajo para continuar.",
-  "billingRenew": "Renovar licencia"
+  "switcher_close": "Cerrar selector de aplicaciones"
 }

@@ -14,7 +14,7 @@ const row = id => ({
   uri_scheme: ['core', 'admin'].includes(id) ? null : 'blasto-' + id + '://',
   web_url: 'https://' + id + '.team.example', sso_handoff: true
 })
-const apps = ['command-center', 'core', 'vibe', 'pulse', 'bots', 'admin'].map(row)
+const apps = ['command-center', 'core', 'vibe', 'pulse', 'bots'].map(row)
 const payload = (entitled_apps = apps, revision = 3) => ({
   api_version: '1', switcher: { current_app: 'pulse', revision, entitled_apps }
 })
@@ -24,6 +24,8 @@ const setup = options => createSwitcher({ changed() {}, probe: () => true, open(
 test('v1 preserves server order and only permits exact catalog records', () => {
   const data = payload([apps[4], apps[3]])
   assert.deepEqual(parseSwitcher({ ...data, extra: true }), data.switcher)
+  // An older workspace still lists Blasto Admin. The other apps have to stay.
+  assert.deepEqual(parseSwitcher(payload([apps[4], row('admin'), apps[3]])), data.switcher)
   for (const invalid of [null, {}, { ...data, api_version: 1 }, payload(apps, -1), payload(apps, 1.2),
     payload([apps[0], apps[0]]), payload([null]), payload([row('unknown')]),
     { ...data, switcher: { ...data.switcher, current_app: 'core' } },
@@ -89,7 +91,7 @@ test('authenticated fallback, revision updates, throttle, offline cache, origin 
   assert.deepEqual(service.state().apps, apps.map(({ id, name }) => ({ id, name })))
   for (result of [response({}, 503), null]) {
     await service.refresh(base)
-    assert.equal(service.state().apps.length, 6)
+    assert.equal(service.state().apps.length, 5)
   }
   result = response(payload([row('vibe')], 4))
   await service.refresh(base, 4)
@@ -109,11 +111,11 @@ test('authenticated fallback, revision updates, throttle, offline cache, origin 
   assert.deepEqual(service.state().apps, [])
 })
 
-test('logout discards late reads and suspension blocks pending handoff, cache and fallback', async () => {
+test('logout discards late reads and a refusal blocks pending handoff, cache and fallback', async () => {
   let finish, result = new Promise(resolve => { finish = resolve })
   const opened = []
   const service = setup({ request: () => result, open: url => opened.push(url), probe: async () => {
-    service.suspend()
+    service.clear()
     throw Error('unavailable')
   } })
   const pending = service.refresh(base)
@@ -124,18 +126,17 @@ test('logout discards late reads and suspension blocks pending handoff, cache an
   result = response(payload())
   await service.refresh(base)
   assert.equal(await service.launch('vibe', false), false)
-  result = response({ code: 'LICENSE_SUSPENDED', renewUrl: 'https://billing.team.example/renew' }, 402)
+  result = response(payload())
   await service.refresh(base)
-  result = response({}, 503)
+  // An older workspace can still answer 402. It is an ordinary refusal.
+  result = response({ renewUrl: 'https://billing.team.example/renew' }, 402)
   await service.refresh(base)
-  assert.deepEqual(service.state(), { apps: [], suspended: true, renewable: true })
+  assert.deepEqual(service.state(), { apps: [] })
   assert.equal(await service.launch('core', true), false)
   assert.deepEqual(opened, [])
-  await service.renew()
-  assert.deepEqual(opened, ['https://billing.team.example/renew'])
-  result = response(payload([]))
+  result = response(payload())
   await service.refresh(base)
-  assert.equal(service.state().suspended, false)
+  assert.equal(service.state().apps.length, 5)
 })
 
 test('platform probes only query known native handlers', async () => {
@@ -156,8 +157,8 @@ test('platform probes only query known native handlers', async () => {
 test('launch sends only origin and uses validated browser fallback', async () => {
   const vibe = row('vibe')
   const uri = 'blasto-vibe://open?origin=' + encodeURIComponent(vibe.web_url)
-  for (const mode of ['installed', 'missing', 'failed probe', 'failed launch', 'browser', 'core', 'admin']) {
-    const target = ['core', 'admin'].includes(mode) ? row(mode) : vibe
+  for (const mode of ['installed', 'missing', 'failed probe', 'failed launch', 'browser', 'core']) {
+    const target = mode === 'core' ? row(mode) : vibe
     const calls = []
     const ok = await handoff(target, {
       allowed: () => true,
@@ -221,7 +222,7 @@ test('header has a static collapsed state, searchable modal, wrapping selection 
   await trigger.onclick()
   assert.equal(focused.id, 'command-center')
   key('ArrowUp')
-  assert.equal(focused.id, 'admin')
+  assert.equal(focused.id, 'bots')
   key('Home')
   key('ArrowDown')
   assert.equal(focused.id, 'core')
@@ -234,7 +235,7 @@ test('header has a static collapsed state, searchable modal, wrapping selection 
   input.value = 'BLASTO'
   input.oninput()
   key('End')
-  assert.equal(input['aria-activedescendant'], 'admin')
+  assert.equal(input['aria-activedescendant'], 'bots')
   key('Tab')
   assert.equal(focused, input)
   input.value = 'unknown'
@@ -322,7 +323,7 @@ test('local header CSP, dimensions, branded assets, compiled packaging and local
   assert.equal(spec.appSwitcher.length, 12)
   for (const strings of Object.values(messages)) {
     assert.deepEqual(Object.keys(strings).filter(key => key.startsWith('switcher_')).sort(), [...spec.appSwitcher].sort())
-    for (const key of [...spec.appSwitcher, ...spec.licenseRenewal]) {
+    for (const key of spec.appSwitcher) {
       assert.ok(strings[key].trim())
       assert.doesNotMatch(strings[key], /\u2014/)
     }
@@ -330,14 +331,15 @@ test('local header CSP, dimensions, branded assets, compiled packaging and local
   assert.equal(messages.es.switcher_menu_label, 'Sus aplicaciones de Blasto')
 })
 
-test('isolated header installs shortcuts only while interactive and covers the workspace on suspension', () => {
+test('isolated header installs shortcuts only while interactive and grows only while expanded', () => {
   const { attachHeader } = require('../src/main/header')
   const win = Object.assign(new EventEmitter(), {
     contentView: { addChildView() {} }, getContentSize: () => [800, 600], isDestroyed: () => false
   })
-  const calls = []
+  const calls = [], views = []
   class WebContentsView {
     constructor(options) {
+      views.push(this)
       this.options = options
       this.webContents = Object.assign(new EventEmitter(), {
         isDestroyed: () => false, getURL: () => 'file:///header.html',
@@ -346,7 +348,6 @@ test('isolated header installs shortcuts only while interactive and covers the w
     }
     setBackgroundColor() {}
     setBounds(bounds) { this.bounds = bounds }
-    setVisible(value) { this.visible = value }
   }
   let state = { apps: [] }
   const body = new WebContentsView()
@@ -365,9 +366,9 @@ test('isolated header installs shortcuts only while interactive and covers the w
   state = { apps: [row('pulse')] }
   bar.update()
   assert.equal(count(), 0)
-  state = { apps: [], suspended: true }
-  bar.update()
-  assert.equal(body.visible, false)
+  bar.expand(true)
+  assert.equal(views.at(-1).bounds.height, 600)
   bar.expand(false)
-  assert.equal(body.visible, false)
+  assert.equal(views.at(-1).bounds.height, 48)
+  assert.deepEqual(body.bounds, { x: 0, y: 48, width: 800, height: 552 })
 })

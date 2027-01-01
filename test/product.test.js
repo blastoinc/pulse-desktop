@@ -79,3 +79,11 @@ test('updates wait for explicit restart', async () => {
   await ready()
   assert.equal(installed, true)
 })
+
+test('every installation sends the same update ID, starting with the first check', () => {
+  let sent
+  const updater = Object.assign(new EventEmitter(), { async checkForUpdates() { sent = this.requestHeaders } })
+  updates(updater, {}, key => key)
+  // electron-updater writes these over the random ID that it makes up.
+  assert.deepEqual(sent, { 'x-user-staging-id': '00000000-0000-0000-0000-000000000000' })
+})

@@ -120,8 +120,5 @@
   "switcher_error": "Unable to load apps. Please try again.",
   "switcher_retry": "Retry",
   "switcher_opening_web": "Opening in browser...",
-  "switcher_close": "Close app switcher",
-  "billingTitle": "License suspended",
-  "billingBody": "Renew your workspace license to continue.",
-  "billingRenew": "Renew license"
+  "switcher_close": "Close app switcher"
 }

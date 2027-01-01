@@ -26,12 +26,12 @@
     "order": "Preserve server order and display entitled rows only. No model calls.",
     "cache": "Main process memory for the active origin and account. Invalidate on workspace, Pulse cookie or Core subject change and /api/auth/logout requests. Retain on transient errors only.",
     "refresh": ["workspace load", "authentication", "focus or resume after 60 seconds", "/api/entitlements/sync", "X-Entitlements-Revision", "blastoDesktop.entitlementRevisionChanged(revision)"],
-    "suspension": "HTTP 402 LICENSE_SUSPENDED clears rows and blocks launches and incoming switches. Show renewal until a valid payload returns.",
+    "rows": "Every Blasto app is free, so show each app that the workspace lists. Ignore the retired Blasto Admin row that an older workspace may send. Treat HTTP 402 from an older workspace like any other refusal.",
     "incoming": "blasto-pulse://open?origin=<encoded origin> via open-url, second-instance or argv",
     "origins": "HTTPS only except HTTP localhost or 127.0.0.1 with BLASTO_LOCAL_MODE=true. Core always requires HTTPS.",
     "launch": "Resolve by entitled id in main, probe native scheme through Electron or xdg-mime and send only encoded origin. Fall back to system browser.",
     "ui": {"header":48,"pill":32,"icon":20,"popover":240,"dialog":480,"shortcut":"CmdOrCtrl+K","collapse":"Static brand only at zero or one entitled app","keyboard":"App shortcuts need two or more entitled apps. The account menu handles its own arrow keys, Home, End and Escape. It closes before an account action and lists accounts saved by other Blasto apps"},
-    "icons": ["assets/repo-icons/command-center.svg","assets/repo-icons/core.svg","assets/repo-icons/vibe.svg","assets/repo-icons/pulse.svg","assets/repo-icons/bots.svg","assets/repo-icons/admin.svg"],
+    "icons": ["assets/repo-icons/command-center.svg","assets/repo-icons/core.svg","assets/repo-icons/vibe.svg","assets/repo-icons/pulse.svg","assets/repo-icons/bots.svg"],
     "implementation": ["src/main/switcher.js", "src/main/header.js", "src/main/index.js", "src/main/security.js", "src/main/store.js", "src/main/api.js", "src/main/sso.js", "src/main/deep-links.js", "src/preload/index.js", "src/preload/header.js", "src/renderer/header.html", "src/renderer/header.js", "src/renderer/header.css"],
     "checks": ["test/switcher.test.js", "test/compiled.test.js", "scripts/bundle-app.js", "scripts/verify-compiled.js"]
   },
@@ -129,9 +129,9 @@
     "stress-test/<id>": "/stress-test/<id>",
     "settings": "/settings"
   },
-  "autoUpdate": {"provider":"generic","url":"https://downloads.blasto.dev/pulse-desktop","prerelease":false,"downgrade":false,"confirmRestart":true},
+  "autoUpdate": {"provider": "github", "owner": "blastoinc", "repo": "pulse-desktop", "requestId": "x-user-staging-id is the same constant for every installation","prerelease":false,"downgrade":false,"confirmRestart":true},
   "safeMode": {"startupWindowMs":30000,"crashThreshold":3,"autoConnect":false,"autoUpdate":false,"resetPreferences":true},
-  "distribution": {"downloads": {"address": "https://downloads.blasto.dev/pulse-desktop/", "source": "published GitHub Release, signature and checksums verified", "versions": "v<version>/ is immutable", "latest": ["latest/Blasto-Pulse-Desktop-mac-arm64.dmg", "latest/Blasto-Pulse-Desktop-mac-x64.dmg", "latest/Blasto-Pulse-Desktop-windows-x64.exe", "latest/Blasto-Pulse-Desktop-linux-x64.AppImage", "latest/Blasto-Pulse-Desktop-linux-x64.deb"], "rule": "blasto.dev links to the names under latest/. Never rename them."},"contents":"compiled-only","entry":"dist-app/main.js","bundle":"scripts/bundle-app.js","verify":"scripts/verify-compiled.js"},
+  "distribution": {"downloads": {"address": "https://github.com/blastoinc/pulse-desktop/releases/latest/download/", "source": "The latest published GitHub Release. The repository has to be public.", "versions": "https://github.com/blastoinc/pulse-desktop/releases/download/v<version>/. Files of a signed release never change.", "latest": ["Blasto-Pulse-Desktop-mac-arm64.dmg", "Blasto-Pulse-Desktop-mac-x64.dmg", "Blasto-Pulse-Desktop-windows-x64.exe", "Blasto-Pulse-Desktop-linux-x64.AppImage", "Blasto-Pulse-Desktop-linux-x64.deb"], "checksums": ["SHA256SUMS", "SHA256SUMS.asc"], "rule": "Every release holds signed copies of its packages under these names, because blasto.dev links to them. Never rename them."},"contents":"compiled-only","entry":"dist-app/main.js","bundle":"scripts/bundle-app.js","verify":"scripts/verify-compiled.js"},
   "settingsVersion": 2,
   "i18n": "i18n.blastospec"
 }

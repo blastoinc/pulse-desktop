@@ -3,7 +3,7 @@ const { basename, join, relative, sep } = require('node:path')
 
 const compiled = ['main.js', 'preload.js', 'renderer/shell.html', 'renderer/shell.js', 'renderer/shell.css',
   'renderer/tokens.css', 'header-preload.js', 'renderer/header.html', 'renderer/header.js', 'renderer/header.css'].map(name => `dist-app/${name}`)
-const icons = ['command-center', 'core', 'vibe', 'pulse', 'bots', 'admin'].map(id => `assets/repo-icons/${id}.svg`)
+const icons = ['command-center', 'core', 'vibe', 'pulse', 'bots'].map(id => `assets/repo-icons/${id}.svg`)
 const shipped = /^(?:(?:dist-app|assets)\/|package\.json$|LICENSE(?:\.\w+)?$)/
 const raw = /(?:^|\/)(?:src|tests?|spec|scripts|node_modules)\/|\.(?:[cm]?tsx?|jsx|py|map)$/i
 

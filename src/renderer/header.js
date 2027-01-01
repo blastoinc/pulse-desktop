@@ -1,6 +1,5 @@
 const api = window.pulseHeader
 const header = document.querySelector('header')
-const billing = document.querySelector('main')
 let strings, apps, mac, trigger, panel, search, list, results, selected, restoreBody
 let accountTrigger, accountPanel, accounts = [], activeAccountId = null
 let qrTimer
@@ -348,18 +347,5 @@ api.onState(state => {
   } else {
     accountTrigger = undefined
     header.replaceChildren(trigger)
-  }
-  billing.hidden = !state.suspended
-  billing.replaceChildren()
-  if (state.suspended) {
-    billing.append(element('h1', {}, strings.billingTitle), element('p', {}, strings.billingBody))
-    if (state.renewable) {
-      const renew = element('button', {}, strings.billingRenew)
-      renew.onclick = () => api.renew().catch(() => {})
-      billing.append(renew)
-    }
-    const retry = element('button', {}, strings.switcher_retry)
-    retry.onclick = () => api.retry()
-    billing.append(retry)
   }
 })

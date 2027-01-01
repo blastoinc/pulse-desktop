@@ -14,9 +14,8 @@
     "event": "blasto:locale-change",
     "reload": false
   },
-  "surfaces": ["shell", "title", "menu", "tray", "updates", "notifications", "downloads", "contextMenu", "loopbackAuth", "coreSignIn", "find", "appSwitcher", "licenseRenewal", "accountSwitcher", "qrLogin"],
+  "surfaces": ["shell", "title", "menu", "tray", "updates", "notifications", "downloads", "contextMenu", "loopbackAuth", "coreSignIn", "find", "appSwitcher", "accountSwitcher", "qrLogin"],
   "appSwitcher": ["switcher_aria_label","switcher_menu_label","switcher_sheet_title","switcher_current_badge","switcher_search_placeholder","switcher_no_results","switcher_shortcut_hint","switcher_loading","switcher_error","switcher_retry","switcher_opening_web","switcher_close"],
-  "licenseRenewal": ["billingTitle", "billingBody", "billingRenew"],
   "accountSwitcher": ["accountMenu", "addAccount", "signOut", "signOutAll", "linkQr"],
   "unifiedLogin": ["blastoUrl", "moreOptions", "openWorkspace", "loginHint", "ssoSignIn", "retry", "qrSignIn", "username", "password", "passwordSignIn"],
   "qrLogin": ["qrSignIn", "qrHint", "qrRefresh", "qrCancel", "qrCountdown", "qrFailed", "qrExpired", "linkQr", "linkQrHint"],
